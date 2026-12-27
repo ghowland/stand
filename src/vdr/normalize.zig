@@ -47,14 +47,22 @@ pub fn normalize(vdr: *VDR) NormalizeError!void {
 fn applyN1(vdr: *VDR) NormalizeError!void {
     if (vdr.d.sign == .negative) {
         var neg_v = vdr.v.negate(vdr.allocator) catch return NormalizeError.OutOfMemory;
-        const neg_d = vdr.d.negate(vdr.allocator) catch {
+        var neg_d = vdr.d.negate(vdr.allocator) catch {
             neg_v.deinit();
+            return NormalizeError.OutOfMemory;
+        };
+        // R must also be negated: (V + R) / D = (-V + -R) / (-D)
+        const neg_base = vdr.r.base.negate(vdr.allocator) catch {
+            neg_v.deinit();
+            neg_d.deinit();
             return NormalizeError.OutOfMemory;
         };
         vdr.v.deinit();
         vdr.d.deinit();
+        vdr.r.base.deinit();
         vdr.v = neg_v;
         vdr.d = neg_d;
+        vdr.r.base = neg_base;
     }
 }
 

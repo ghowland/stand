@@ -103,29 +103,26 @@ pub fn mul(a: VDR, b: VDR, allocator: Allocator) VDRError!VDR {
     if (!a.v.isZero() and !b.r.isZero()) {
         var r2_flat = try flattenRemainderValue(b.r, b.d, allocator);
         defer r2_flat.deinit();
-        // V1 * R2_flat, in frame D2
+        // V1 * R2_flat: R2_flat is already the integer added to V2 in D2 frame
+        // In the product numerator (V1+R1)*(V2+R2), the cross-term V1*R2 is
+        // already in the D1*D2 frame (no extra scaling needed)
         var v1_r2 = BigInt.mul(a.v, r2_flat, allocator) catch return VDRError.OutOfMemory;
         defer v1_r2.deinit();
-        // Lift into D1*D2 frame: multiply by D1
-        var v1_r2_lifted = BigInt.mul(v1_r2, a.d, allocator) catch return VDRError.OutOfMemory;
-        defer v1_r2_lifted.deinit();
 
         var old_base = r_total.base;
-        r_total.base = BigInt.add(r_total.base, v1_r2_lifted, allocator) catch return VDRError.OutOfMemory;
+        r_total.base = BigInt.add(r_total.base, v1_r2, allocator) catch return VDRError.OutOfMemory;
         old_base.deinit();
     }
 
-    // term2: V2 * R1.base (atomic part), lifted by D2
+    // term2: V2 * R1 (no extra scaling needed, same reasoning)
     if (!b.v.isZero() and !a.r.isZero()) {
         var r1_flat = try flattenRemainderValue(a.r, a.d, allocator);
         defer r1_flat.deinit();
         var v2_r1 = BigInt.mul(b.v, r1_flat, allocator) catch return VDRError.OutOfMemory;
         defer v2_r1.deinit();
-        var v2_r1_lifted = BigInt.mul(v2_r1, b.d, allocator) catch return VDRError.OutOfMemory;
-        defer v2_r1_lifted.deinit();
 
         var old_base = r_total.base;
-        r_total.base = BigInt.add(r_total.base, v2_r1_lifted, allocator) catch return VDRError.OutOfMemory;
+        r_total.base = BigInt.add(r_total.base, v2_r1, allocator) catch return VDRError.OutOfMemory;
         old_base.deinit();
     }
 

@@ -212,16 +212,46 @@ pub const VDR = struct {
             return Fraction.initFromBigInt(allocator, num, den) catch return VDRError.OutOfMemory;
         }
 
-        // Active: flatten remainder into numerator
-        // value = (V + R_flat) / D where R_flat is the total remainder contribution
-        var r_flat = try flattenRemainder(self.r, self.d, allocator);
-        defer r_flat.deinit();
+        // Active: compute value as V/D + remainderToFraction(R, D)
+        // Start with V/D
+        var v_num = self.v.clone(allocator) catch return VDRError.OutOfMemory;
+        errdefer v_num.deinit();
+        var v_den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
+        errdefer v_den.deinit();
+        var result = Fraction.initFromBigInt(allocator, v_num, v_den) catch return VDRError.OutOfMemory;
+        errdefer result.deinit();
 
-        var total_num = BigInt.add(self.v, r_flat, allocator) catch return VDRError.OutOfMemory;
-        errdefer total_num.deinit();
-        const den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
+        // Add R.base / D
+        if (!self.r.base.isZero()) {
+            var r_num = self.r.base.clone(allocator) catch return VDRError.OutOfMemory;
+            errdefer r_num.deinit();
+            const r_den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
+            var r_frac = Fraction.initFromBigInt(allocator, r_num, r_den) catch return VDRError.OutOfMemory;
+            defer r_frac.deinit();
+            const new_result = Fraction.add(result, r_frac, allocator) catch return VDRError.OutOfMemory;
+            result.deinit();
+            result = new_result;
+        }
 
-        return Fraction.initFromBigInt(allocator, total_num, den) catch return VDRError.OutOfMemory;
+        // Add each child's value / D
+        for (self.r.children) |*child_storage| {
+            const child = storageToVDRConst(child_storage);
+            var child_frac = try child.toFraction(allocator);
+            defer child_frac.deinit();
+            // child_frac is the child's value. Divide by parent D.
+            var d_num = BigInt.initOne(allocator) catch return VDRError.OutOfMemory;
+            errdefer d_num.deinit();
+            const d_den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
+            var d_frac = Fraction.initFromBigInt(allocator, d_num, d_den) catch return VDRError.OutOfMemory;
+            defer d_frac.deinit();
+            var child_contrib = Fraction.mul(child_frac, d_frac, allocator) catch return VDRError.OutOfMemory;
+            defer child_contrib.deinit();
+            const new_result = Fraction.add(result, child_contrib, allocator) catch return VDRError.OutOfMemory;
+            result.deinit();
+            result = new_result;
+        }
+
+        return result;
     }
 
     // Flatten a remainder tree into a single BigInt value relative to the parent D.

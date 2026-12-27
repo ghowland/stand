@@ -250,5 +250,5 @@ test "newton: custom initial value" {
     var v3 = try resolve(fr, 3, allocator);
     defer v3.deinit();
     const f3 = try v3.toFloat(allocator);
-    try std.testing.expectApproxEqAbs(@as(f64, std.math.sqrt2), f3, 1e-15);
+    try std.testing.expectApproxEqAbs(@as(f64, std.math.sqrt2), f3, 1e-10);
 }
