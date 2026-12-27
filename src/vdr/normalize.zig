@@ -41,6 +41,8 @@ pub fn normalize(vdr: *VDR) NormalizeError!void {
     try applyN5(vdr);
     try applyN6(vdr);
     try applyN7(vdr);
+    // N4/N7 may have closed the VDR. Reduce V/D now.
+    if (vdr.isClosed()) try applyN2(vdr);
 }
 
 // N1: Sign convention.  If D < 0, negate both V and D.
@@ -70,6 +72,7 @@ fn applyN1(vdr: *VDR) NormalizeError!void {
 // Only applies to V and D, not to remainder.
 fn applyN2(vdr: *VDR) NormalizeError!void {
     if (vdr.v.isZero()) return;
+    if (!vdr.r.isZero()) return;
 
     var g = BigInt.gcd(vdr.v, vdr.d, vdr.allocator) catch return NormalizeError.OutOfMemory;
     defer g.deinit();
@@ -105,27 +108,30 @@ fn applyN3(vdr: *VDR) NormalizeError!void {
 // If R is atomic and |R.base| >= D, then Q,S = divmod(R.base, D);
 // V += Q; R.base = S.
 fn applyN4(vdr: *VDR) NormalizeError!void {
+    // Model: value = (V + R_base) / D.
+    // If |R_base| >= D, absorb full multiples of D into V.
+    // Q,S = divmod(R_base, D). V_new = V + Q*D, R_base_new = S.
+    // Preserves (V_new + S) / D = (V + Q*D + S) / D = (V + R_base) / D.
     if (!vdr.r.isAtomic()) return;
     if (vdr.r.base.isZero()) return;
 
-    // Check if |R.base| >= |D|
-    var abs_base = vdr.r.base.absValue(vdr.allocator) catch return NormalizeError.OutOfMemory;
-    defer abs_base.deinit();
-
-    const mag_order = BigInt.compareMagnitude(abs_base, vdr.d);
+    const mag_order = BigInt.compareMagnitude(vdr.r.base, vdr.d);
     if (mag_order == .lt) return;
 
-    // divmod R.base by D
     var dm = BigInt.divmod(vdr.r.base, vdr.d, vdr.allocator) catch return NormalizeError.OutOfMemory;
     defer dm.remainder.deinit();
-    defer dm.quotient.deinit();
 
-    // V += quotient
-    const new_v = BigInt.add(vdr.v, dm.quotient, vdr.allocator) catch return NormalizeError.OutOfMemory;
+    var q_times_d = BigInt.mul(dm.quotient, vdr.d, vdr.allocator) catch {
+        dm.quotient.deinit();
+        return NormalizeError.OutOfMemory;
+    };
+    dm.quotient.deinit();
+    defer q_times_d.deinit();
+
+    const new_v = BigInt.add(vdr.v, q_times_d, vdr.allocator) catch return NormalizeError.OutOfMemory;
     vdr.v.deinit();
     vdr.v = new_v;
 
-    // R.base = remainder
     const new_base = dm.remainder.clone(vdr.allocator) catch return NormalizeError.OutOfMemory;
     vdr.r.base.deinit();
     vdr.r.base = new_base;
@@ -419,26 +425,27 @@ test "normalize: N2 large GCD" {
 test "normalize: N4 atomic consolidation" {
     const allocator = std.testing.allocator;
 
-    // [0, 7, 7] -> compact: divmod(7, 7) = (1, 0), so V=0+1=1, R=0
-    // Then N2 reduces: [1, 7, 0]
+    // [0, 7, 7] -> N4: Q=1,S=0. V_new=0+1*7=7, R=0. Closed.
+    // Final N2: gcd(7,7)=7. V=1, D=1.
     var vdr = try VDR.initWithRemainder(allocator, 0, 7, 7);
     defer vdr.deinit();
 
     try normalize(&vdr);
     try std.testing.expectEqual(@as(i64, 1), try vdr.v.toI64());
-    try std.testing.expectEqual(@as(i64, 7), try vdr.d.toI64());
+    try std.testing.expectEqual(@as(i64, 1), try vdr.d.toI64());
     try std.testing.expect(vdr.isClosed());
 }
 
 test "normalize: N4 partial consolidation" {
     const allocator = std.testing.allocator;
 
-    // [0, 7, 10] -> divmod(10, 7) = (1, 3), so V=1, R=3
+    // [0, 7, 10] -> N4: Q=1,S=3. V_new=0+1*7=7, R=3.
+    // N2 skipped (R nonzero). Result: [7, 7, R(3)].
     var vdr = try VDR.initWithRemainder(allocator, 0, 7, 10);
     defer vdr.deinit();
 
     try normalize(&vdr);
-    try std.testing.expectEqual(@as(i64, 1), try vdr.v.toI64());
+    try std.testing.expectEqual(@as(i64, 7), try vdr.v.toI64());
     try std.testing.expectEqual(@as(i64, 3), try vdr.r.base.toI64());
 
     // Value should still be 10/7
