@@ -10,13 +10,22 @@ pub fn build(b: *std.Build) void {
 
     // ---- Executable ----
 
+    const bigint_exe_mod = b.createModule(.{
+        .root_source_file = b.path("src/fraction/bigint.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const exe_root = b.createModule(.{
+        .root_source_file = b.path("src/kernel/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    exe_root.addImport("bigint", bigint_exe_mod);
+
     const exe = b.addExecutable(.{
         .name = "stand",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/kernel/main.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
+        .root_module = exe_root,
     });
 
     b.installArtifact(exe);
@@ -49,18 +58,24 @@ pub fn build(b: *std.Build) void {
     addTest(b, test_step, "src/vdr/newton.zig", target, optimize);
     addTest(b, test_step, "src/vdr/series.zig", target, optimize);
 
-    // Kernel layer
-    addTest(b, test_step, "src/kernel/name.zig", target, optimize);
+    // Kernel layer — needs bigint module for name hashing and env hashing
+    const bigint_mod = b.createModule(.{
+        .root_source_file = b.path("src/fraction/bigint.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    addTestWithImport(b, test_step, "src/kernel/name.zig", target, optimize, "bigint", bigint_mod);
     addTest(b, test_step, "src/kernel/expr.zig", target, optimize);
     addTest(b, test_step, "src/kernel/level.zig", target, optimize);
     addTest(b, test_step, "src/kernel/subst.zig", target, optimize);
     addTest(b, test_step, "src/kernel/reduce.zig", target, optimize);
-    addTest(b, test_step, "src/kernel/equal.zig", target, optimize);
-    addTest(b, test_step, "src/kernel/env.zig", target, optimize);
+    addTestWithImport(b, test_step, "src/kernel/equal.zig", target, optimize, "bigint", bigint_mod);
+    addTestWithImport(b, test_step, "src/kernel/env.zig", target, optimize, "bigint", bigint_mod);
     addTest(b, test_step, "src/kernel/check.zig", target, optimize);
     addTest(b, test_step, "src/kernel/inductive.zig", target, optimize);
     addTest(b, test_step, "src/kernel/quotient.zig", target, optimize);
-    addTest(b, test_step, "src/kernel/import.zig", target, optimize);
+    addTestWithImport(b, test_step, "src/kernel/import.zig", target, optimize, "bigint", bigint_mod);
 }
 
 fn addTest(
@@ -81,3 +96,24 @@ fn addTest(
     test_step.dependOn(&run.step);
 }
 
+fn addTestWithImport(
+    b: *std.Build,
+    test_step: *std.Build.Step,
+    path: []const u8,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    import_name: []const u8,
+    import_module: *std.Build.Module,
+) void {
+    const mod = b.createModule(.{
+        .root_source_file = b.path(path),
+        .target = target,
+        .optimize = optimize,
+    });
+    mod.addImport(import_name, import_module);
+    const t = b.addTest(.{
+        .root_module = mod,
+    });
+    const run = b.addRunArtifact(t);
+    test_step.dependOn(&run.step);
+}

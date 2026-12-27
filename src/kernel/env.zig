@@ -6,8 +6,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const bigint_mod = @import("../fraction/bigint.zig");
-const BigInt = bigint_mod.BigInt;
+const name_mod_for_hash = @import("name.zig");
 const name_mod = @import("name.zig");
 const Name = name_mod.Name;
 const expr_mod = @import("expr.zig");
@@ -240,9 +239,8 @@ fn envLookupBridge(ctx: *anyopaque, name: *const Name, allocator: Allocator) red
 }
 
 fn computeHashKey(name: *const Name, allocator: Allocator) !u64 {
-    var hash = try Name.hashName(name, allocator);
+    var hash = try name_mod_for_hash.Name.hashName(name, allocator);
     defer hash.deinit();
-    // Truncate to u64 for indexing
     return hash.limbs[0];
 }
 

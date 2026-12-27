@@ -209,7 +209,7 @@ fn shiftExplicitStack(allocator: Allocator, root: *const Expr, delta: i32, cutof
     } });
 
     while (work_stack.items.len > 0) {
-        const item = work_stack.pop();
+        const item = work_stack.pop() orelse break;
         switch (item) {
             .shift_item => |si| {
                 try processShiftItem(allocator, si, &work_stack, &results);
@@ -399,7 +399,7 @@ fn substExplicitStack(allocator: Allocator, root: *const Expr, replacement: *con
     } });
 
     while (work_stack.items.len > 0) {
-        const item = work_stack.pop();
+        const item = work_stack.pop() orelse break;
         switch (item) {
             .shift_item => |si| {
                 try processShiftItem(allocator, si, &work_stack, &results);

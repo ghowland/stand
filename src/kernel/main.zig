@@ -21,8 +21,13 @@ pub fn main() !void {
     defer _ = gpa.deinit();
     const backing_allocator = gpa.allocator();
 
-    const stdout = std.io.getStdOut().writer();
-    const stderr = std.io.getStdErr().writer();
+    var stdout_buf: [4096]u8 = undefined;
+    var stdout_writer = std.fs.File.stdout().writer(&stdout_buf);
+    const stdout = &stdout_writer.interface;
+
+    var stderr_buf: [4096]u8 = undefined;
+    var stderr_writer = std.fs.File.stderr().writer(&stderr_buf);
+    const stderr = &stderr_writer.interface;
 
     // Parse command line arguments
     var args = try std.process.argsAlloc(backing_allocator);
@@ -118,6 +123,8 @@ pub fn main() !void {
 
     // Print summary
     try stdout.print("\nSummary: {d} declarations parsed, {d} checked, {d} errors\n", .{ total_decls, total_checked, total_errors });
+
+    stdout.flush() catch {};
 
     if (total_errors > 0) {
         std.process.exit(1);
