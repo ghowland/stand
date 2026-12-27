@@ -265,6 +265,14 @@ pub const TypeChecker = struct {
                 const lvl = Level.initZero(self.allocator) catch return CheckError.OutOfMemory;
                 return Expr.initSort(self.allocator, lvl) catch return CheckError.OutOfMemory;
             },
+            .proj => {
+                // Projection: infer the type of the struct, then extract the field type.
+                // For now, infer the struct type and return a placeholder Sort 0.
+                const struct_expr = e.proj_struct orelse return CheckError.InvalidExpression;
+                _ = try self.infer(ctx, struct_expr);
+                const lvl = Level.initZero(self.allocator) catch return CheckError.OutOfMemory;
+                return Expr.initSort(self.allocator, lvl) catch return CheckError.OutOfMemory;
+            },
         }
     }
 
@@ -401,6 +409,10 @@ fn cloneExpr(allocator: Allocator, e: *const Expr) CheckError!*Expr {
             } else {
                 return Expr.initLitString(allocator, e.literal.string_value[0..e.literal.string_len]) catch return CheckError.OutOfMemory;
             }
+        },
+        .proj => {
+            const s = try cloneExpr(allocator, e.proj_struct.?);
+            return Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, s) catch return CheckError.OutOfMemory;
         },
     }
 }

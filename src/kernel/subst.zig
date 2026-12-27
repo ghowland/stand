@@ -90,6 +90,10 @@ fn shiftImpl(allocator: Allocator, e: *const Expr, delta: i32, cutoff: u32, dept
             // Literals have no variables
             return cloneExprShallow(allocator, e);
         },
+        .proj => {
+            const new_struct = try shiftImpl(allocator, e.proj_struct.?, delta, cutoff, depth + 1);
+            return Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, new_struct);
+        },
     }
 }
 
@@ -156,6 +160,10 @@ fn substImpl(allocator: Allocator, e: *const Expr, replacement: *const Expr, tar
         },
         .lit => {
             return cloneExprShallow(allocator, e);
+        },
+        .proj => {
+            const new_struct = try substImpl(allocator, e.proj_struct.?, replacement, target, depth + 1);
+            return Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, new_struct);
         },
     }
 }
@@ -379,6 +387,10 @@ fn processShiftItem(
                 .result_slot = type_slot,
             } });
         },
+        .proj => {
+            const shifted_struct = try shiftImpl(allocator, e.proj_struct.?, si.delta, si.cutoff, 0);
+            results.items[si.result_slot] = try Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, shifted_struct);
+        },
     }
 }
 
@@ -568,6 +580,10 @@ fn processSubstItem(
                 .result_slot = type_slot,
             } });
         },
+        .proj => {
+            const new_struct = try substImpl(allocator, e.proj_struct.?, si.replacement, si.target, 0);
+            results.items[si.result_slot] = try Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, new_struct);
+        },
     }
 }
 
@@ -594,6 +610,10 @@ fn cloneExprShallow(allocator: Allocator, e: *const Expr) SubstError!*Expr {
             } else {
                 return Expr.initLitString(allocator, e.literal.string_value[0..e.literal.string_len]);
             }
+        },
+        .proj => {
+            const struct_c = try cloneExprShallow(allocator, e.proj_struct.?);
+            return Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, struct_c);
         },
         else => return SubstError.InvalidExpression,
     }

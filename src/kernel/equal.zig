@@ -106,6 +106,12 @@ fn isDefEqWhnf(allocator: Allocator, a: *const Expr, b: *const Expr, env: ?EnvLo
             // Should not appear after WHNF (zeta reduces let)
             return false;
         },
+        .proj => {
+            if (a.proj_type_name == null or b.proj_type_name == null) return false;
+            if (!Name.eql(a.proj_type_name.?, b.proj_type_name.?)) return false;
+            if (a.proj_idx != b.proj_idx) return false;
+            return isDefEq(allocator, a.proj_struct.?, b.proj_struct.?, env);
+        },
         .lit => {
             if (a.literal.kind != b.literal.kind) return false;
             if (a.literal.kind == .nat) {
@@ -192,6 +198,12 @@ fn structuralEql(a: *const Expr, b: *const Expr) bool {
             return structuralEql(a.let_type.?, b.let_type.?) and
                 structuralEql(a.let_value.?, b.let_value.?) and
                 structuralEql(a.body.?, b.body.?);
+        },
+        .proj => {
+            if (a.proj_type_name == null or b.proj_type_name == null) return false;
+            if (!Name.eql(a.proj_type_name.?, b.proj_type_name.?)) return false;
+            if (a.proj_idx != b.proj_idx) return false;
+            return structuralEql(a.proj_struct.?, b.proj_struct.?);
         },
         .lit => {
             if (a.literal.kind != b.literal.kind) return false;

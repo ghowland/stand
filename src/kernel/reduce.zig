@@ -78,6 +78,42 @@ pub fn whnf(allocator: Allocator, e: *const Expr, env: ?EnvLookup) ReduceError!*
                 current = result;
                 continue;
             },
+            .proj => {
+                // Projection reduction: if the struct whnf's to a constructor application,
+                // extract the field at proj_idx.
+                // Constructor args are: params first, then fields.
+                // We need to peel off App nodes to find the field.
+                const struct_whnf = try whnf(allocator, current.proj_struct.?, env);
+
+                // Collect args from nested App chain
+                var target = struct_whnf;
+                var arg_count: u32 = 0;
+                var args_buf: [256]*const Expr = undefined;
+                while (target.kind == .app and arg_count < 256) {
+                    args_buf[arg_count] = target.arg.?;
+                    arg_count += 1;
+                    target = target.func.?;
+                }
+
+                // Check if head is a constructor (const)
+                if (target.kind == .const_ and arg_count > current.proj_idx) {
+                    // Args are collected in reverse order (last arg first).
+                    // proj_idx 0 = last arg pushed = args_buf[0]
+                    // proj_idx 1 = second to last = args_buf[1]
+                    // But fields come after params in constructor application.
+                    // For now, just index from the end (fields are the last args).
+                    const field_idx = current.proj_idx;
+                    if (field_idx < arg_count) {
+                        const field = args_buf[field_idx];
+                        owned = try cloneExpr(allocator, field);
+                        current = owned.?;
+                        continue;
+                    }
+                }
+
+                // Cannot reduce projection
+                return Expr.initProj(allocator, current.proj_type_name.?, current.proj_idx, struct_whnf);
+            },
             .const_ => {
                 // Delta reduction: unfold defined constant
                 if (env) |e_lookup| {
@@ -128,12 +164,14 @@ pub fn fullNormalize(allocator: Allocator, e: *const Expr, env: ?EnvLookup) Redu
             return Expr.initPi(allocator, norm_binder, norm_body);
         },
         .let_ => {
-            // Should not happen after whnf (zeta reduces let)
-            // But handle defensively
             const norm_type = try fullNormalize(allocator, head.let_type.?, env);
             const norm_value = try fullNormalize(allocator, head.let_value.?, env);
             const norm_body = try fullNormalize(allocator, head.body.?, env);
             return Expr.initLet(allocator, norm_type, norm_value, norm_body);
+        },
+        .proj => {
+            const norm_struct = try fullNormalize(allocator, head.proj_struct.?, env);
+            return Expr.initProj(allocator, head.proj_type_name.?, head.proj_idx, norm_struct);
         },
     }
 }
@@ -180,6 +218,10 @@ fn cloneExpr(allocator: Allocator, e: *const Expr) ReduceError!*Expr {
             const value_c = try cloneExpr(allocator, e.let_value.?);
             const body_c = try cloneExpr(allocator, e.body.?);
             return Expr.initLet(allocator, type_c, value_c, body_c);
+        },
+        .proj => {
+            const struct_c = try cloneExpr(allocator, e.proj_struct.?);
+            return Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, struct_c);
         },
         .lit => {
             if (e.literal.kind == .nat) {

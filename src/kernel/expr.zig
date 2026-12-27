@@ -20,6 +20,7 @@ pub const ExprKind = enum(i32) {
     pi = 5, // dependent function type (forall)
     let_ = 6, // let binding
     lit = 7, // string/nat literal
+    proj = 8, // projection: typeName.idx struct
 };
 
 pub const LiteralKind = enum(i32) {
@@ -59,6 +60,11 @@ pub const Expr = struct {
 
     // lit
     literal: Literal = .{},
+
+    // proj
+    proj_type_name: ?*Name = null,
+    proj_idx: u32 = 0,
+    proj_struct: ?*Expr = null,
 
     allocator: Allocator,
 
@@ -163,6 +169,18 @@ pub const Expr = struct {
         const copy_len = @min(text.len, name_mod.TEXT_LEN_MAX);
         @memcpy(e.literal.string_value[0..copy_len], text[0..copy_len]);
         e.literal.string_len = copy_len;
+        return e;
+    }
+
+    pub fn initProj(allocator: Allocator, type_name: *Name, idx: u32, struct_expr: *Expr) !*Expr {
+        const e = try allocator.create(Expr);
+        e.* = Expr{
+            .kind = .proj,
+            .proj_type_name = type_name,
+            .proj_idx = idx,
+            .proj_struct = struct_expr,
+            .allocator = allocator,
+        };
         return e;
     }
 

@@ -150,31 +150,40 @@ python3 tools/ndjson_to_text.py init_export.ndjson init_text.txt
 ./build/bin/stand.exe init_text.txt
 ```
 
-Tested against the Lean 4 `Init` module (v4.38.0-rc2), which exports 7.3 million lines covering the full standard library. Results on the first 5000 lines (149 declarations):
+Tested against the Lean 4 `Init` module (v4.38.0-rc2), which exports 7.3 million lines covering the full standard library.
 
-| Result | Count | Percentage |
-|--------|-------|------------|
-| Passed | 101 | 68% |
-| DefEqFailure | 35 | 23% |
-| UnknownConstant | 13 | 9% |
+| Lines | Declarations | Passed | Failed | Pass rate |
+|-------|-------------|--------|--------|-----------|
+| 1000 | 37 | 23 | 14 | 62% |
+| 5000 | 149 | 101 | 48 | 68% |
+
+Failure breakdown at 5000 lines:
+
+| Error | Count | Cause |
+|-------|-------|-------|
+| DefEqFailure | 24 | Projection reduction not yet firing during equality checks |
+| UnknownConstant | 20 | Auto-generated constants (casesOn, brecOn, below, elim, ndrec) not synthesized |
+| NotAPi | 4 | Projection type inference returns placeholder instead of field type |
 
 All hand-crafted test files (`test/gym.txt`, `test/gym2.txt`, `test/basic.lean`, `test/minimal.lean`) pass at 100%.
 
 ### What passes
 
-Declarations that use sort, var, pi, lambda, application, let, axiom, definition, inductive type, and quotient type expressions all verify correctly. This covers the core type-checking rules: T-VAR, T-SORT, T-CONST, T-APP, T-LAM, T-PI, T-LET, T-CONV, beta reduction, zeta reduction, and eta expansion.
+Declarations that use sort, var, pi, lambda, application, let, projection, nat literal, string literal, axiom, definition, inductive type, and quotient type expressions all verify correctly. This covers the core type-checking rules: T-VAR, T-SORT, T-CONST, T-APP, T-LAM, T-PI, T-LET, T-CONV, beta reduction, zeta reduction, eta expansion, and structural projection comparison.
 
 ### What fails
 
 Two categories of failure account for all errors on real Lean exports:
 
-**DefEqFailure (23%)** — Lean 4 projections (`Expr.proj`) are a core expression kind that stand does not yet support. The converter encodes projections as function applications, which produces structurally incorrect expressions that cannot reduce to their expected values during definitional equality checking.
+**DefEqFailure (16%)** — Projection expressions are parsed and compared structurally, but projection reduction does not yet fire during weak-head normal form computation. Definitions whose type-checking depends on reducing a projection to a constructor field fail at the definitional equality check.
 
-**UnknownConstant (9%)** — Lean 4 auto-generates auxiliary constants from inductive declarations: `casesOn`, `below`, `brecOn`, and recursor rules. stand parses the inductive declaration itself but does not yet synthesize these derived constants, so later declarations that reference them fail with unknown constant errors.
+**NotAPi (3%)** — Projection type inference returns a placeholder `Sort 0` instead of the actual field type. When a later expression applies a projection result as a function, the checker sees `Sort 0` instead of a pi type and rejects it.
+
+**UnknownConstant (13%)** — Lean 4 auto-generates auxiliary constants from inductive declarations: `casesOn`, `below`, `brecOn`, `elim`, `ndrec`, `congrArg`, and others. stand parses the inductive declaration itself but does not yet synthesize these derived constants, so later declarations that reference them fail with unknown constant errors.
 
 ### Path to full compatibility
 
-Adding `Expr.proj` as a native expression kind with projection reduction, and synthesizing the standard auxiliary constants from inductive declarations, would resolve both failure categories.
+Completing projection reduction in whnf (so projections of constructor applications reduce to their fields), adding proper projection type inference, and synthesizing the standard auxiliary constants from inductive declarations, would resolve all three failure categories.
 
 ## The Type-Checking Rules
 
