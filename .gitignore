@@ -5,6 +5,6 @@ zig-pkg/
 *.o
 
 
-test/init_export.txt
+test/init_export.ndjson
 test/init_text.txt
 

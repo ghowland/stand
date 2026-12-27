@@ -340,21 +340,17 @@ pub const Importer = struct {
     fn parseExprProj(self: *Importer, tokens: *TokenIterator) ImportError!void {
         // #EPROJ <typeName_idx> <field_idx> <struct_expr_idx>
         // Projection: struct.field_idx
-        // Encode as App(Const(typeName), struct_expr) as a structural placeholder.
+        // Encode as App(Const(typeName), struct_expr) — single expression entry.
         const type_name_idx = try self.parseIndex(tokens);
-        _ = try self.parseU32(tokens); // field index, stored but not used structurally
+        _ = try self.parseU32(tokens); // field index
         const struct_idx = try self.parseIndex(tokens);
 
         if (type_name_idx >= self.names.items.len) return ImportError.IndexOutOfRange;
         if (struct_idx >= self.exprs.items.len) return ImportError.IndexOutOfRange;
 
-        // Create a const expr for the type name, then apply to struct
-        var empty_levels: []const *Level = &.{};
-        _ = &empty_levels;
         const levels_owned = self.allocator.alloc(*Level, 0) catch return ImportError.OutOfMemory;
         const c = Expr.initConst(self.allocator, self.names.items[type_name_idx], levels_owned) catch return ImportError.OutOfMemory;
-        self.exprs.append(c) catch return ImportError.OutOfMemory;
-
+        // Do NOT append c — only the app goes into the index
         const app = Expr.initApp(self.allocator, c, self.exprs.items[struct_idx]) catch return ImportError.OutOfMemory;
         self.exprs.append(app) catch return ImportError.OutOfMemory;
     }
