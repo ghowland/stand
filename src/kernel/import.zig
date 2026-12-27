@@ -325,7 +325,7 @@ pub const Importer = struct {
     fn parseExprNatLit(self: *Importer, tokens: *TokenIterator) ImportError!void {
         const val_str = tokens.next() orelse return ImportError.UnexpectedEndOfInput;
         const val = std.fmt.parseInt(u64, val_str, 10) catch return ImportError.InvalidFormat;
-        const e = Expr.initLit(self.allocator, val) catch return ImportError.OutOfMemory;
+        const e = Expr.initLitNat(self.allocator, val) catch return ImportError.OutOfMemory;
         self.exprs.append(e) catch return ImportError.OutOfMemory;
     }
 
@@ -333,7 +333,7 @@ pub const Importer = struct {
         // String literal: rest of line is the string value.
         // For type-checking purposes, treat as a nat literal 0 placeholder.
         _ = tokens;
-        const e = Expr.initLit(self.allocator, 0) catch return ImportError.OutOfMemory;
+        const e = Expr.initLitString(self.allocator, "") catch return ImportError.OutOfMemory;
         self.exprs.append(e) catch return ImportError.OutOfMemory;
     }
 

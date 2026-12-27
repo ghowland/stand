@@ -3,3 +3,8 @@ build/
 zig-out/
 zig-pkg/
 *.o
+
+
+test/init_export.txt
+test/init_text.txt
+
