@@ -8,6 +8,22 @@ stand reads exported Lean 4 proof terms and verifies them independently of Lean'
 
 stand reimplements the 19 type-checking rules of the Lean 4 kernel in Zig. It parses the textual export format converted from the NDJSON output of [lean4export](https://github.com/leanprover/lean4export), builds an environment of declarations, and type-checks each one. If both stand and Lean's C kernel accept a proof, the two results cross-validate each other — the kernels share no code, no language, no runtime, and no arithmetic implementation.
 
+## Why stand Exists
+
+Lean 4 has one type-checking kernel. It is written in C. If that kernel has a bug, every proof Lean accepts could be wrong, and no independent system would catch it. If the C code has a memory error, an attacker could construct a "proof" that the kernel accepts without actually verifying. A single implementation is a single point of failure.
+
+stand is a second implementation. It shares no code with Lean. It is written in Zig, which has no undefined behaviour, no null pointer dereference, no buffer overflow, and no implicit integer truncation. Every allocation is explicit. Every error is returned, never ignored. If stand and Lean both accept a proof, the result is cross-validated by two independent systems — a bug in one does not compromise the other.
+
+## Why VDR
+
+Conventional arithmetic uses fixed-width integers. A 64-bit integer overflows silently at 2^63. A hash computed in u64 can collide, and a collision in the wrong place could cause the kernel to treat two different declarations as the same one. Fixed-width arithmetic is fast, but it introduces failure modes that a formal verification tool must not have.
+
+VDR (Value, Denominator, Remainder) is an exact arithmetic system built on arbitrary-precision integers. Every value is a triple [V, D, R] where V and D are BigInts and R is a Remainder that captures the structure that conventional division discards. When a division would produce a non-integer result, the quotient goes to V and the residue goes to R. No information is lost. No overflow occurs. No truncation happens at any scale.
+
+In stand, BigInt provides overflow-free integer arithmetic for universe level comparisons and environment hashing. Fraction provides exact rationals for any computation that crosses the integer boundary. VDR provides the full framework for computations where precision loss compounds — series expansions, Newton iterations, and transcendental constant computation at 100+ decimal digits.
+
+The result: stand cannot silently produce a wrong answer due to arithmetic. If the arithmetic is wrong, it returns an error. If it returns success, the arithmetic was exact.
+
 ## Architecture
 
 Three nested libraries, each independently usable.
