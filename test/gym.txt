@@ -1,0 +1,25 @@
+#NS 0 Nat
+#NS 0 Bool
+#NS 2 true
+#NS 2 false
+#NS 0 myId
+#NS 0 myConst
+#NS 0 myApp
+#NS 0 myLet
+#NS 0 u
+#US 0
+#ES 0
+#ES 1
+#EV 0
+#EV 1
+#EP ( 1 1
+#EL ( 1 2
+#EA 5 0
+#AX 1 1
+#AX 2 1
+#AX 3 1
+#AX 4 1
+#DEF 5 4 5
+#DEF 6 1 0
+#DEF 7 1 6
+#DEF 8 1 0

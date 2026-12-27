@@ -87,19 +87,22 @@ pub const Importer = struct {
     pub fn parseExport(self: *Importer, input: []const u8, env: *Environment) ImportError!u32 {
         var decl_count: u32 = 0;
         var line_start: usize = 0;
+        var line_num: u32 = 0;
 
         while (line_start < input.len) {
-            // Find end of line
             var line_end = line_start;
             while (line_end < input.len and input[line_end] != '\n') {
                 line_end += 1;
             }
 
             const line = input[line_start..line_end];
+            line_num += 1;
 
-            // Skip empty lines and comments
             if (line.len > 0 and line[0] != '-') {
-                const added = try self.parseLine(line, env);
+                const added = self.parseLine(line, env) catch |err| {
+                    std.debug.print("Parse error at line {d}: {s}\n", .{ line_num, line[0..@min(line.len, 120)] });
+                    return err;
+                };
                 decl_count += added;
             }
 
