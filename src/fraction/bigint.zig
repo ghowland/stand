@@ -434,11 +434,11 @@ pub const BigInt = struct {
             var borrow: i128 = 0;
             for (0..n) |i| {
                 const product: u128 = q_hat * @as(u128, v_limbs[i]);
-                const diff: i128 = @as(i128, @as(u128, u_limbs[j + i])) - @as(i128, product) + borrow;
+                const diff: i128 = @as(i128, @intCast(@as(u128, u_limbs[j + i]))) - @as(i128, @intCast(product)) + borrow;
                 u_limbs[j + i] = @truncate(@as(u128, @bitCast(diff)));
                 borrow = diff >> 64;
             }
-            const diff_top: i128 = @as(i128, @as(u128, u_limbs[j + n])) + borrow;
+            const diff_top: i128 = @as(i128, @intCast(@as(u128, u_limbs[j + n]))) + borrow;
             u_limbs[j + n] = @truncate(@as(u128, @bitCast(diff_top)));
 
             q_limbs[j] = @truncate(q_hat);
@@ -696,12 +696,18 @@ pub const BigInt = struct {
     }
 
     // Remove trailing zero limbs, but always keep at least one limb.
+    // Reallocates to the trimmed size so that free gets the correct length.
     fn trimZeroLimbs(self: *BigInt) void {
         var new_len = self.limbs.len;
         while (new_len > 1 and self.limbs[new_len - 1] == 0) {
             new_len -= 1;
         }
-        self.limbs = self.limbs[0..new_len];
+        if (new_len == self.limbs.len) return;
+
+        const new_limbs = self.allocator.alloc(u64, new_len) catch return;
+        @memcpy(new_limbs, self.limbs[0..new_len]);
+        self.allocator.free(self.limbs);
+        self.limbs = new_limbs;
     }
 };
 

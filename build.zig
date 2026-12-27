@@ -20,6 +20,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    fraction_mod.addImport("bigint", bigint_mod);
 
     // ---- Executable ----
 
@@ -53,7 +54,7 @@ pub fn build(b: *std.Build) void {
 
     // Fraction layer — no extra imports needed
     addTest(b, test_step, "src/fraction/bigint.zig", target, optimize, null, null);
-    addTest(b, test_step, "src/fraction/fraction.zig", target, optimize, null, null);
+    addTest(b, test_step, "src/fraction/fraction.zig", target, optimize, bigint_mod, null);
 
     // VDR layer — needs bigint and fraction
     addTest(b, test_step, "src/vdr/remainder.zig", target, optimize, bigint_mod, fraction_mod);

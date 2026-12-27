@@ -476,7 +476,7 @@ test "normalize: idempotent" {
 
 test "normalize: value preserved" {
     const allocator = std.testing.allocator;
-    const Fraction = @import("../fraction/fraction.zig").Fraction;
+    const Fraction = @import("fraction").Fraction;
 
     // [10, -14, 21] -> normalize -> value should still be (10+21)/-14 = 31/-14 = -31/14
     var vdr = try VDR.initWithRemainder(allocator, 10, -14, 21);

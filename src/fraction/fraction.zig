@@ -6,7 +6,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const bigint_mod = @import("bigint.zig");
+const bigint_mod = @import("bigint");
 const BigInt = bigint_mod.BigInt;
 const BigIntError = bigint_mod.BigIntError;
 const Sign = bigint_mod.Sign;
