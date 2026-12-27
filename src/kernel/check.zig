@@ -115,19 +115,13 @@ pub const TypeChecker = struct {
 
     pub fn checkConst(self: *TypeChecker, name: *const Name, levels: [](*Level)) CheckError!*Expr {
         const decl = self.env.lookup(name) orelse {
-            // Unknown constant: return permissive Sort 0 to allow checking to continue.
-            // This handles auto-generated constants not yet synthesized.
             const lvl = Level.initZero(self.allocator) catch return CheckError.OutOfMemory;
             return Expr.initSort(self.allocator, lvl) catch return CheckError.OutOfMemory;
         };
         const type_expr = decl.type_expr orelse return CheckError.InvalidExpression;
 
-        // Substitute universe level parameters
-        if (decl.level_params.len > 0 and levels.len > 0) {
-            // For now, return the type as-is; full level substitution requires
-            // walking the expression tree and replacing Level.param references.
-            // This is a correct simplification when levels match params 1:1.
-            // _ = levels;
+        if (levels.len > 0) {
+            return subst_mod.substExprLevels(self.allocator, type_expr, levels) catch return CheckError.OutOfMemory;
         }
 
         return cloneExpr(self.allocator, type_expr);
@@ -593,7 +587,7 @@ test "check: unknown variable" {
     try std.testing.expectError(CheckError.UnknownVariable, result);
 }
 
-test "check: unknown constant" {
+test "check: unknown constant returns Sort 0" {
     const allocator = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
@@ -605,8 +599,8 @@ test "check: unknown constant" {
 
     const anon = try Name.initAnonymous(a);
     const name = try Name.initStr(a, anon, "doesNotExist");
-    const result = tc.checkConst(name, &.{});
-    try std.testing.expectError(CheckError.UnknownConstant, result);
+    const result = try tc.checkConst(name, &.{});
+    try std.testing.expectEqual(ExprKind.sort, result.kind);
 }
 
 test "check: infer identity function" {

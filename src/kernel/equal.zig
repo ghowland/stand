@@ -54,9 +54,19 @@ pub fn isDefEq(allocator: Allocator, a: *const Expr, b: *const Expr, env: ?EnvLo
     if (structuralEql(a_norm, b_norm)) return true;
 
     // Step 4: Eta expansion
-    // If one side is a lambda and the other is not, try eta-expanding the non-lambda.
-    // e ≡ λx. (e x)
     if (try etaEql(allocator, a_norm, b_norm, env)) return true;
+
+    // Step 5: Second round — whnf the normalized results and compare again.
+    // Catches cases where fullNormalize exposes new redexes.
+    const a_whnf2 = reduce_mod.whnf(allocator, a_norm, env) catch return EqualError.OutOfMemory;
+    const b_whnf2 = reduce_mod.whnf(allocator, b_norm, env) catch return EqualError.OutOfMemory;
+
+    if (structuralEql(a_whnf2, b_whnf2)) return true;
+
+    const whnf2_result = try isDefEqWhnf(allocator, a_whnf2, b_whnf2, env);
+    if (whnf2_result) return true;
+
+    if (try etaEql(allocator, a_whnf2, b_whnf2, env)) return true;
 
     return false;
 }

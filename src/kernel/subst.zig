@@ -619,6 +619,64 @@ fn cloneExprShallow(allocator: Allocator, e: *const Expr) SubstError!*Expr {
     }
 }
 
+// Substitute universe level parameters in an expression.
+// Replaces Level.param(idx) with the corresponding level from args.
+// param_names maps param_index to position in args.
+pub fn substExprLevels(allocator: Allocator, e: *const Expr, level_args: [](*Level)) SubstError!*Expr {
+    switch (e.kind) {
+        .var_ => return Expr.initVar(allocator, e.db_index),
+        .sort => {
+            if (e.level) |lvl| {
+                const new_lvl = lvl.substParams(level_args, allocator) catch return SubstError.OutOfMemory;
+                return Expr.initSort(allocator, new_lvl);
+            }
+            return SubstError.InvalidExpression;
+        },
+        .const_ => {
+            var new_levels: [](*Level) = &.{};
+            if (e.const_levels.len > 0) {
+                new_levels = allocator.alloc(*Level, e.const_levels.len) catch return SubstError.OutOfMemory;
+                for (e.const_levels, 0..) |lvl, i| {
+                    new_levels[i] = lvl.substParams(level_args, allocator) catch return SubstError.OutOfMemory;
+                }
+            }
+            return Expr.initConst(allocator, e.const_name.?, new_levels);
+        },
+        .app => {
+            const new_func = try substExprLevels(allocator, e.func.?, level_args);
+            const new_arg = try substExprLevels(allocator, e.arg.?, level_args);
+            return Expr.initApp(allocator, new_func, new_arg);
+        },
+        .lam => {
+            const new_binder = try substExprLevels(allocator, e.binder_type.?, level_args);
+            const new_body = try substExprLevels(allocator, e.body.?, level_args);
+            return Expr.initLam(allocator, new_binder, new_body);
+        },
+        .pi => {
+            const new_binder = try substExprLevels(allocator, e.binder_type.?, level_args);
+            const new_body = try substExprLevels(allocator, e.body.?, level_args);
+            return Expr.initPi(allocator, new_binder, new_body);
+        },
+        .let_ => {
+            const new_type = try substExprLevels(allocator, e.let_type.?, level_args);
+            const new_value = try substExprLevels(allocator, e.let_value.?, level_args);
+            const new_body = try substExprLevels(allocator, e.body.?, level_args);
+            return Expr.initLet(allocator, new_type, new_value, new_body);
+        },
+        .proj => {
+            const new_struct = try substExprLevels(allocator, e.proj_struct.?, level_args);
+            return Expr.initProj(allocator, e.proj_type_name.?, e.proj_idx, new_struct);
+        },
+        .lit => {
+            if (e.literal.kind == .nat) {
+                return Expr.initLitNat(allocator, e.literal.nat_value);
+            } else {
+                return Expr.initLitString(allocator, e.literal.string_value[0..e.literal.string_len]);
+            }
+        },
+    }
+}
+
 // Tests
 
 test "subst: identity" {
