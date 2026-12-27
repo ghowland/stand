@@ -26,7 +26,7 @@ src/kernel/       Type-checking kernel — expressions, reduction, equality, che
 
 ## Building
 
-Requires Zig 0.14.0 or later. No external dependencies.
+Requires Zig 0.15.1. No external dependencies.
 
 ```
 zig build
@@ -69,7 +69,7 @@ zig build test
 Runs inline tests across all source files. Tests cover:
 
 - BigInt: zero, one, negative, max/min i64, multi-limb (10+ limbs), arithmetic, divmod, GCD, shift
-- Fraction: auto-reduction, 1/3+1/3+1/3==1, (1/7+1/13)×91==14, harmonic(10)==7381/2520, 200-operation return to origin
+- Fraction: auto-reduction, 1/3+1/3+1/3==1, (1/7+1/13)×91==20, harmonic(10)==7381/2520, 200-operation return to origin
 - VDR: closed and active construction, structural vs value equality, toFraction, toFloat, remainder with child VDR
 - Arithmetic: add, sub, mul, div on closed and active VDR, 200-op return to origin, VDR(0,7,3)+VDR(0,7,4)==1
 - Normalize: N1 sign convention, N2 GCD reduction, N4 atomic consolidation, N7 closed-form collapse, idempotence, value preservation
@@ -88,6 +88,49 @@ Runs inline tests across all source files. Tests cover:
 - Inductive: construct InductiveDecl, RecursorDecl structure
 - Quotient: QuotientKind values, isQuotMk detection, quotLiftReduce, no-match cases
 - Import: parse names, levels, expressions, definitions, axioms, app/lam, quotient, empty input, index out of range
+
+## Integration Tests
+
+Test files in `test/` verify the full pipeline from export file to type-checked output.
+
+**test/minimal.lean** — Single axiom declaration. Verifies parsing and type-checking of `Nat : Sort 1`.
+
+```
+./build/bin/stand.exe test/minimal.lean
+```
+
+Expected output:
+
+```
+Loading: test/minimal.lean
+  Parsed 1 declarations
+  Checked 1 declarations: all OK
+
+Summary: 1 declarations parsed, 1 checked, 0 errors
+```
+
+**test/basic.lean** — Four axiom declarations. Verifies multiple declarations in one file: `Nat`, `Bool`, `Bool.true`, `Bool.false`.
+
+```
+./build/bin/stand.exe test/basic.lean
+```
+
+Expected output:
+
+```
+Loading: test/basic.lean
+  Parsed 4 declarations
+  Checked 4 declarations: all OK
+
+Summary: 4 declarations parsed, 4 checked, 0 errors
+```
+
+To generate export files from real Lean 4 source:
+
+```
+lean --export=output.txt MyFile.lean
+./build/bin/stand.exe output.txt
+```
 
 ## The Type-Checking Rules
 

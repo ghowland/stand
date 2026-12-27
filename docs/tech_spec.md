@@ -28,7 +28,7 @@ stand/
     └── tech_spec.md
 ```
 
-**Layer 1 (fraction)** provides BigInt and Fraction.  No dependencies beyond Zig stdlib.
+**Layer 1 (fraction)** provides BigInt and Fraction.  Depends on safe_math for divmod helper functions.
 
 **Layer 2 (vdr)** provides VDR triples, normalization, Q335 basis, functional remainders, and transcendental series.  Depends on Layer 1.
 
@@ -52,7 +52,7 @@ A BigInt is a sign flag plus a slice of u64 limbs in least-significant-first ord
 - Addition: schoolbook carry chain.  Result has max(a.len, b.len) + 1 limbs.
 - Subtraction: schoolbook borrow chain.  Caller must ensure |a| >= |b| for the magnitude path.
 - Multiplication: schoolbook O(n×m) with u128 intermediates.  Each limb pair a[i] * b[j] produces a u128 split into low u64 (accumulated at result[i+j]) and high u64 (carried to result[i+j+1]).
-- Division: Knuth Algorithm D for multi-limb divisors.  Single-limb divisor uses a fast path with u128 dividend.  Returns quotient and remainder.  Error on division by zero.
+- Division: Knuth Algorithm D for multi-limb divisors.  The multiply-subtract inner loop, add-back step, trial quotient estimation, and limb shifting are delegated to safe_math.zig to centralise all u128 casting.  Single-limb divisor uses a fast path with u128 dividend.  Returns quotient and remainder.  Error on division by zero.
 - GCD: Euclidean algorithm.  gcd(a, 0) = |a|.  gcd(a, b) = gcd(b, a mod b).  Result is always positive.
 - Shift: shl and shr by arbitrary u32 bit count.  Computed as limb shift plus bit shift within limbs.
 
@@ -95,7 +95,7 @@ Every VDR object is an ordered triple [V, D, R]:
 - **D**: nonzero arbitrary-precision integer denominator.
 - **R**: exact unresolved structure (the Remainder).
 
-When R is zero, the object is **closed** and equals V/D.  When R is nonzero, the object is **active** and equals (V + R) / D, where R is interpreted within the D frame (divided by D, not added externally).
+When R is zero, the object is **closed** and equals V/D.  When R is nonzero, the object is **active** and equals (V + R_base) / D + sum(child_value_i / D), where R_base is the atomic integer component and each child_value_i is the recursively computed value of a child VDR.  Children contribute their value divided by the parent D.
 
 ### 4.2 Remainder
 
@@ -105,7 +105,7 @@ Three forms:
 - **Composite**: a BigInt base plus a list of child VDR objects.  Each child contributes child.V/child.D (recursively including its own R) to the total remainder.
 - **Functional**: a function pointer that returns a VDR at any requested depth.  Used for Newton iteration and series expansion.  Delivered in newton.zig.
 
-Children are stored as VDRStorage blobs (128-byte aligned structs) to break the circular dependency between Remainder and VDR.  Bridge functions in core.zig convert between VDR and VDRStorage.
+Children are stored as VDRStorage blobs (256-byte aligned structs) to break the circular dependency between Remainder and VDR.  Bridge functions in core.zig convert between VDR and VDRStorage.
 
 **Recursion exists only in R.**  V and D are always integers.  Every valid object has finite depth, finite branching, and finite total node count.
 
@@ -115,10 +115,10 @@ Seven rules applied in order produce a deterministic canonical form.  Normalizat
 
 | Rule | Name | Operation |
 |------|------|-----------|
-| N1 | Sign convention | If D < 0, negate both V and D |
-| N2 | GCD reduction | Divide V and D by gcd(\|V\|, \|D\|) |
+| N1 | Sign convention | If D < 0, negate V, D, and R_base |
+| N2 | GCD reduction | Divide V and D by gcd(\|V\|, \|D\|).  Skipped when R is nonzero. |
 | N3 | Child normalization | Normalize all children bottom-up |
-| N4 | Atomic consolidation | If \|R.base\| >= \|D\|, divmod R.base by D; quotient goes to V, residue stays in R |
+| N4 | Atomic consolidation | If \|R.base\| >= \|D\|, divmod R.base by D; V += quotient × D, residue stays in R |
 | N5 | Canonical ordering | Sort children by \|D\| ascending, then V ascending, then structural R comparison |
 | N6 | Same-denominator merge | Add closed children sharing the same D; remove zero-value results |
 | N7 | Closed-form preference | If entire remainder tree is value-equivalent to zero, collapse to closed form and GCD-reduce |
@@ -142,7 +142,7 @@ The central operational rule governing the entire system.  When any operation wo
 
 **Addition:** find common denominator frame D1×D2.  New V = V1×D2 + V2×D1.  Remainders combined via lift: R_new = lift(R1, D2) + lift(R2, D1).
 
-**Multiplication:** distributes across the triple.  V_new = V1×V2.  D_new = D1×D2.  R captures three cross-terms: V1·R2, V2·R1, R1·R2.  Cross-terms are flattened to atomic form for the initial implementation.
+**Multiplication:** distributes across the triple.  V_new = V1×V2.  D_new = D1×D2.  R captures three cross-terms: V1·R2, V2·R1, R1·R2.  Cross-terms use the flattened remainder values directly without additional denominator scaling.  Cross-terms are flattened to atomic form for the initial implementation.
 
 **Division by active objects:** v1 compromise.  The divisor is projected to an exact rational via scalar projection, inverted, then multiplied.  The divisor's remainder structure is lost.  This is documented and acknowledged.
 
@@ -202,7 +202,7 @@ Five transcendental constants are provided at Q335 precision, computed at runtim
 
 The lossy boundary.  Any loss belongs to the target format, not to VDR.
 
-- toFraction: exact for closed VDR.  Flattens remainder tree for active VDR (legacy projection).
+- toFraction: exact for closed VDR.  For active VDR, computes (V + R_base) / D + sum(child_value_i / D) using exact Fraction arithmetic.  No integer truncation.
 - toFloat: projects to Fraction, then converts to f64.
 
 ---
@@ -514,7 +514,8 @@ No silent failures.  Every allocation failure, every division by zero, every ind
 
 | Module | Root Source | Dependencies |
 |--------|-----------|--------------|
-| bigint | src/fraction/bigint.zig | (none) |
+| safe_math | src/vdr/safe_math.zig | (none) |
+| bigint | src/fraction/bigint.zig | safe_math |
 | fraction | src/fraction/fraction.zig | bigint |
 | remainder | src/vdr/remainder.zig | bigint |
 | vdr_core | src/vdr/core.zig | bigint, fraction, remainder |
@@ -537,7 +538,7 @@ No silent failures.  Every allocation failure, every division by zero, every ind
 
 - Name: stand
 - Version: 0.1.0
-- Minimum Zig version: 0.14.0
+- Zig version: 0.15.1
 - External dependencies: none
 
 ---

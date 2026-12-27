@@ -42,9 +42,10 @@ BigInt = struct {
     toI64(BigInt) !i64
     toU64(BigInt) !u64
 
-    -- internal
     compareMagnitude(a: BigInt, b: BigInt) std.math.Order
     effectiveLen(limbs: []const u64) usize
+
+    -- internal
     addMagnitudes(a: []const u64, b: []const u64, allocator) !BigInt
     subMagnitudes(a: []const u64, b: []const u64, allocator) !BigInt
     divmodSingleLimb(a: BigInt, divisor: u64, sign: Sign, allocator) !DivModResult
@@ -96,9 +97,9 @@ Fraction = struct {
 ### File: `src/vdr/remainder.zig`
 
 ```
-VDR_STORAGE_SIZE: usize = 128
+VDR_STORAGE_SIZE: usize = 256
 VDR_STORAGE_ALIGN: usize = 8
-VDRStorage = struct { data: [128]u8 align(8) }
+VDRStorage = struct { data: [256]u8 align(8) }
 
 RemainderError = error { OutOfMemory, DivisionByZero, Overflow }
 
@@ -151,6 +152,7 @@ VDR = struct {
     isValueZero(VDR) bool
     structuralEql(a: VDR, b: VDR) bool
 
+    -- Conversion.  Model: value = (V + R_base) / D + sum(child_value_i / D)
     toFraction(VDR, allocator) !Fraction
     toFloat(VDR, allocator) !f64
 
@@ -165,7 +167,7 @@ VDR = struct {
     deinitChildren(*Remainder) void
     cloneRemainder(Remainder, allocator) !Remainder
     structuralEqlRemainder(a: Remainder, b: Remainder) bool
-    flattenRemainder(r: Remainder, parent_d: BigInt, allocator) !BigInt
+    flattenRemainder(r: Remainder, parent_d: BigInt, allocator) !BigInt  -- legacy, used by arith.zig
 }
 ```
 
@@ -199,12 +201,13 @@ normalize(*VDR) !void
 
 -- internal (each rule is a separate function)
 applyN1(*VDR) !void                -- sign convention: D positive
-applyN2(*VDR) !void                -- GCD reduction of V/D
+applyN2(*VDR) !void                -- GCD reduction of V/D (skipped when R is nonzero)
 applyN3(*VDR) !void                -- normalize children bottom-up
-applyN4(*VDR) !void                -- atomic consolidation via divmod
+applyN4(*VDR) !void                -- atomic consolidation: V += Q*D, R_base = S where divmod(R_base, D) = (Q, S)
 applyN5(*VDR) !void                -- canonical ordering of children
 applyN6(*VDR) !void                -- same-denominator merge
 applyN7(*VDR) !void                -- closed-form collapse
+-- after N7: if VDR is now closed, applyN2 runs again to reduce V/D
 
 compareChildren(*const VDRStorage, *const VDRStorage) std.math.Order
 isRemainderValueZero(Remainder, parent_d: BigInt, allocator) !bool
@@ -284,7 +287,7 @@ resolve(fr: FnRemainder, depth: u32, allocator) !VDR
 ### File: `src/vdr/series.zig`
 
 ```
-SeriesError = error { OutOfMemory, DivisionByZero, Overflow, ZeroDenominator }
+SeriesError = error { OutOfMemory, DivisionByZero, Overflow, ZeroDenominator, NotAnInteger }
 
 expSeries(x: VDR, depth: u32, allocator) !VDR
 sinSeries(x: VDR, depth: u32, allocator) !VDR
@@ -697,16 +700,40 @@ main() !void
 nameToText(name: *const Name) []const u8
 ```
 
+### File: `src/vdr/safe_math.zig`
+
+// Pure u64-slice arithmetic helpers for bigint divmod.
+// No BigInt or Fraction dependencies. No allocations. No error returns.
+
+mulSubInPlace(u_limbs: []u64, v_limbs: []const u64, q_hat: u128, j: usize, n: usize) bool
+    -- Computes u[j..j+n] -= q_hat * v[0..n] in place.
+    -- Returns true if the result went negative (add-back needed).
+
+addBackInPlace(u_limbs: []u64, v_limbs: []const u64, j: usize, n: usize) void
+    -- Computes u[j..j+n] += v[0..n] in place.
+
+shiftLimbsLeft(dst: []u64, src: []const u64, bit_count: u6) void
+    -- Shift src left by bit_count bits into dst. dst.len must equal src.len + 1.
+
+shiftLimbsRight(dst: []u64, src: []const u64, bit_count: u6) void
+    -- Shift src right by bit_count bits into dst. dst.len must equal src.len.
+
+trialQuotient(u_limbs: []const u64, v_limbs: []const u64, j: usize, n: usize) struct { q_hat: u128, r_hat: u128 }
+    -- Estimate quotient digit from top limbs of u and v. Includes Knuth refinement step.
+
 ### File: `build.zig`
 
 ```
 build(b: *std.Build) void
 
 Modules defined:
-    bigint      -- src/fraction/bigint.zig
-    fraction    -- src/fraction/fraction.zig (imports bigint)
-    remainder   -- src/vdr/remainder.zig (imports bigint)
-    vdr_core    -- src/vdr/core.zig (imports bigint, fraction, remainder)
+    safe_math_mod  -- src/vdr/safe_math.zig (no dependencies)
+    bigint_mod     -- src/fraction/bigint.zig (imports safe_math)
+    fraction_mod   -- src/fraction/fraction.zig (imports bigint)
+
+Test targets receive bigint_mod, fraction_mod, and safe_math_mod as needed.
+VDR and kernel files import bigint and fraction as named modules.
+VDR files import sibling .zig files via relative @import("file.zig").
 
 Executable:
     stand       -- src/kernel/main.zig
