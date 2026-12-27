@@ -6,7 +6,7 @@ stand reads exported Lean 4 proof terms and verifies them independently of Lean'
 
 ## What It Does
 
-stand reimplements the 19 type-checking rules of the Lean 4 kernel in Zig. It parses the textual export format produced by `lean --export`, builds an environment of declarations, and type-checks each one. If both stand and Lean's C kernel accept a proof, the two results cross-validate each other — the kernels share no code, no language, no runtime, and no arithmetic implementation.
+stand reimplements the 19 type-checking rules of the Lean 4 kernel in Zig. It parses the textual export format converted from the NDJSON output of [lean4export](https://github.com/leanprover/lean4export), builds an environment of declarations, and type-checks each one. If both stand and Lean's C kernel accept a proof, the two results cross-validate each other — the kernels share no code, no language, no runtime, and no arithmetic implementation.
 
 ## Architecture
 
@@ -52,14 +52,23 @@ Exit code 0 on success, 1 if any declaration fails.
 
 ## Producing Export Files
 
-From a Lean 4 project:
+stand reads a text export format converted from the NDJSON output of [lean4export](https://github.com/leanprover/lean4export). Three steps:
 
-```
-# Requires lean4export (https://github.com/leanprover/lean4export)
-lean4export MyProject > output.txt
-```
+1. Build lean4export:
 
-This produces the textual export format that stand reads.
+    cd lean4export
+    lake build
+
+2. Export a Lean module as NDJSON:
+
+    cd your-lean-project
+    lake env /path/to/.lake/build/bin/lean4export Init > export.ndjson
+
+3. Convert NDJSON to stand text format and verify:
+
+    python3 tools/ndjson_to_text.py export.ndjson export.txt
+    ./build/bin/stand.exe export.txt
+
 
 ## Testing
 
@@ -126,29 +135,10 @@ Loading: test/basic.lean
 Summary: 4 declarations parsed, 4 checked, 0 errors
 ```
 
-To generate export files from real Lean 4 source:
-
-```
-# Requires lean4export (https://github.com/leanprover/lean4export)
-lean4export MyProject > output.txt
-./build/bin/stand.exe output.txt
-```
 
 ## Lean 4 Export Compatibility
 
-stand parses the Lean 4 NDJSON export format produced by [lean4export](https://github.com/leanprover/lean4export). A Python converter (`tools/ndjson_to_text.py`) translates NDJSON to the text format stand reads.
-
-```
-# Export from a Lean 4 project
-cd your-lean-project
-lake env /path/to/lean4export Init > init_export.ndjson
-
-# Convert to stand text format
-python3 tools/ndjson_to_text.py init_export.ndjson init_text.txt
-
-# Verify
-./build/bin/stand.exe init_text.txt
-```
+stand parses the Lean 4 NDJSON export format produced by [lean4export](https://github.com/leanprover/lean4export), converted to text format by `tools/ndjson_to_text.py`. See "Producing Export Files" above for the full workflow.
 
 Tested against the Lean 4 `Init` module (v4.38.0-rc2), which exports 7.3 million lines covering the full standard library.
 
@@ -171,13 +161,17 @@ Declarations that use sort, var, pi, lambda, application, let, projection, nat l
 
 ### What fails
 
-Two categories of failure account for all errors on real Lean exports:
+One category of failure accounts for all errors on real Lean exports:
 
-**DefEqFailure (16%)** — Definitions involving recursor applications, structure constructor typing, or match expressions that require iota reduction to establish type equality between the declared type and the inferred type of the value.
+**DefEqFailure (21%)** — Definitions requiring deeper reduction chains (multiple rounds of delta + iota + beta), universe level substitution for polymorphic constants, or match expressions whose scrutinee does not reduce to a constructor under the current reduction strategy.
 
 ### Path to full compatibility
 
-Improving the reduction strategy to handle deeper chains of delta + iota + beta reduction, and implementing full universe level substitution for polymorphic constants, would resolve the remaining DefEqFailure cases.
+Three changes would resolve the remaining DefEqFailure cases:
+
+1. **Universe level substitution** — `checkConst` must substitute `Level.param(idx)` with concrete levels when a polymorphic constant is instantiated at specific universe levels.
+2. **Deeper reduction chaining** — the whnf loop handles beta, delta, zeta, and iota individually, but some expressions require multiple interleaved rounds before reaching normal form.
+3. **Recursor argument indexing** — the iota reduction applies branches to constructor fields, but the argument layout (parameters, motive, minors, indices, major premise) must account for universe parameters and dependent elimination.
 
 ## The Type-Checking Rules
 
