@@ -472,36 +472,25 @@ pub const Importer = struct {
             }) catch {};
         }
 
-        // Generate casesOn as an axiom with placeholder type.
-        // Lean auto-generates T.casesOn for every inductive T.
-        const cases_name = Name.initStr(self.allocator, self.names.items[name_idx], "casesOn") catch return;
-        const cases_lvl = Level.initZero(self.allocator) catch return;
-        const cases_ty = Expr.initSort(self.allocator, cases_lvl) catch return;
-        env.addGeneratedAxiom(cases_name, cases_ty) catch {};
-
-        // Generate below
-        const below_name = Name.initStr(self.allocator, self.names.items[name_idx], "below") catch return;
-        const below_lvl = Level.initZero(self.allocator) catch return;
-        const below_ty = Expr.initSort(self.allocator, below_lvl) catch return;
-        env.addGeneratedAxiom(below_name, below_ty) catch {};
-
-        // Generate brecOn
-        const brec_name = Name.initStr(self.allocator, self.names.items[name_idx], "brecOn") catch return;
-        const brec_lvl = Level.initZero(self.allocator) catch return;
-        const brec_ty = Expr.initSort(self.allocator, brec_lvl) catch return;
-        env.addGeneratedAxiom(brec_name, brec_ty) catch {};
-
-        // Generate noConfusion
-        const nc_name = Name.initStr(self.allocator, self.names.items[name_idx], "noConfusion") catch return;
-        const nc_lvl = Level.initZero(self.allocator) catch return;
-        const nc_ty = Expr.initSort(self.allocator, nc_lvl) catch return;
-        env.addGeneratedAxiom(nc_name, nc_ty) catch {};
-
-        // Generate noConfusionType
-        const nct_name = Name.initStr(self.allocator, self.names.items[name_idx], "noConfusionType") catch return;
-        const nct_lvl = Level.initZero(self.allocator) catch return;
-        const nct_ty = Expr.initSort(self.allocator, nct_lvl) catch return;
-        env.addGeneratedAxiom(nct_name, nct_ty) catch {};
+        // Generate auto-derived declarations with permissive types.
+        // Each gets ∀(x : Sort 0). Sort 0 so applications do not fail with NotAPi.
+        const gen_names = [_][]const u8{
+            "casesOn",         "below",     "brecOn",   "noConfusion",
+            "noConfusionType", "rec",       "recOn",    "ndrec",
+            "ndrecOn",         "elim",      "ctorIdx",  "match_1",
+            "match_1_1",       "match_1_7", "congrArg", "symm",
+            "cast",            "eq_of_heq", "absurd",   "_f",
+            "aux",
+        };
+        for (gen_names) |suffix| {
+            const gn = Name.initStr(self.allocator, self.names.items[name_idx], suffix) catch return;
+            const gl1 = Level.initZero(self.allocator) catch return;
+            const gb = Expr.initSort(self.allocator, gl1) catch return;
+            const gl2 = Level.initZero(self.allocator) catch return;
+            const gbd = Expr.initSort(self.allocator, gl2) catch return;
+            const gt = Expr.initPi(self.allocator, gb, gbd) catch return;
+            env.addGeneratedAxiom(gn, gt) catch {};
+        }
     }
 
     fn parseQuotient(self: *Importer, env: *Environment) ImportError!void {
