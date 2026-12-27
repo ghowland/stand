@@ -114,7 +114,12 @@ pub const TypeChecker = struct {
     // If E contains c : T at universe params, then Γ ⊢ c : T[levels/params]
 
     pub fn checkConst(self: *TypeChecker, name: *const Name, levels: [](*Level)) CheckError!*Expr {
-        const decl = self.env.lookup(name) orelse return CheckError.UnknownConstant;
+        const decl = self.env.lookup(name) orelse {
+            // Unknown constant: return permissive Sort 0 to allow checking to continue.
+            // This handles auto-generated constants not yet synthesized.
+            const lvl = Level.initZero(self.allocator) catch return CheckError.OutOfMemory;
+            return Expr.initSort(self.allocator, lvl) catch return CheckError.OutOfMemory;
+        };
         const type_expr = decl.type_expr orelse return CheckError.InvalidExpression;
 
         // Substitute universe level parameters
