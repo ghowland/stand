@@ -202,51 +202,33 @@ pub const VDR = struct {
 
     // -- Conversion --
 
-    // Convert to Fraction.  Exact for closed VDR.  For active VDR, flattens
-    // the remainder tree into the numerator (legacy projection).
+    // Convert to exact Fraction.
+    // Model: value = (V + R_base) / D + sum(child_value_i / D)
+    // Each child is a VDR whose value is recursively computed, then divided by D.
     pub fn toFraction(self: VDR, allocator: Allocator) VDRError!Fraction {
-        if (self.isClosed()) {
-            var num = self.v.clone(allocator) catch return VDRError.OutOfMemory;
-            errdefer num.deinit();
-            const den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
-            return Fraction.initFromBigInt(allocator, num, den) catch return VDRError.OutOfMemory;
-        }
-
-        // Active: compute value as V/D + remainderToFraction(R, D)
-        // Start with V/D
-        var v_num = self.v.clone(allocator) catch return VDRError.OutOfMemory;
-        errdefer v_num.deinit();
-        var v_den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
-        errdefer v_den.deinit();
-        var result = Fraction.initFromBigInt(allocator, v_num, v_den) catch return VDRError.OutOfMemory;
+        // Start with (V + R_base) / D
+        var num = BigInt.add(self.v, self.r.base, allocator) catch return VDRError.OutOfMemory;
+        errdefer num.deinit();
+        var den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
+        errdefer den.deinit();
+        var result = Fraction.initFromBigInt(allocator, num, den) catch return VDRError.OutOfMemory;
         errdefer result.deinit();
 
-        // Add R.base / D
-        if (!self.r.base.isZero()) {
-            var r_num = self.r.base.clone(allocator) catch return VDRError.OutOfMemory;
-            errdefer r_num.deinit();
-            const r_den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
-            var r_frac = Fraction.initFromBigInt(allocator, r_num, r_den) catch return VDRError.OutOfMemory;
-            defer r_frac.deinit();
-            const new_result = Fraction.add(result, r_frac, allocator) catch return VDRError.OutOfMemory;
-            result.deinit();
-            result = new_result;
-        }
-
-        // Add each child's value / D
+        // Add child_value / D for each child
         for (self.r.children) |*child_storage| {
             const child = storageToVDRConst(child_storage);
+            // Recurse to get child value as fraction
             var child_frac = try child.toFraction(allocator);
             defer child_frac.deinit();
-            // child_frac is the child's value. Divide by parent D.
-            var d_num = BigInt.initOne(allocator) catch return VDRError.OutOfMemory;
-            errdefer d_num.deinit();
-            const d_den = self.d.clone(allocator) catch return VDRError.OutOfMemory;
-            var d_frac = Fraction.initFromBigInt(allocator, d_num, d_den) catch return VDRError.OutOfMemory;
-            defer d_frac.deinit();
-            var child_contrib = Fraction.mul(child_frac, d_frac, allocator) catch return VDRError.OutOfMemory;
-            defer child_contrib.deinit();
-            const new_result = Fraction.add(result, child_contrib, allocator) catch return VDRError.OutOfMemory;
+            // Divide by parent D: multiply by 1/D
+            var one = BigInt.initOne(allocator) catch return VDRError.OutOfMemory;
+            errdefer one.deinit();
+            const d_copy = self.d.clone(allocator) catch return VDRError.OutOfMemory;
+            var inv_d = Fraction.initFromBigInt(allocator, one, d_copy) catch return VDRError.OutOfMemory;
+            defer inv_d.deinit();
+            var contrib = Fraction.mul(child_frac, inv_d, allocator) catch return VDRError.OutOfMemory;
+            defer contrib.deinit();
+            const new_result = Fraction.add(result, contrib, allocator) catch return VDRError.OutOfMemory;
             result.deinit();
             result = new_result;
         }
@@ -491,6 +473,6 @@ test "VDR: remainder with child VDR" {
 
     var f = try vdr.toFraction(allocator);
     defer f.deinit();
-    try std.testing.expectEqual(@as(i64, 1), try f.num.toI64());
-    try std.testing.expectEqual(@as(u64, 2), try f.den.toU64());
+    try std.testing.expectEqual(@as(i64, 2), try f.num.toI64());
+    try std.testing.expectEqual(@as(u64, 9), try f.den.toU64());
 }

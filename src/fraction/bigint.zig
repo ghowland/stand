@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const safe_math = @import("safe_math");
 
 pub const Sign = enum {
     positive,
@@ -367,27 +368,16 @@ pub const BigInt = struct {
         defer allocator.free(v_limbs);
 
         // Shift a left by shift bits into u_limbs (m+1 limbs)
+        const shift_bits: u6 = @intCast(shift);
+        safe_math.shiftLimbsLeft(u_limbs[0 .. m + 1], a.limbs[0..m], shift_bits);
+        // Shift b left by shift bits into v_limbs
+        // shiftLimbsLeft needs dst.len == src.len + 1, so use a temp
         if (shift > 0) {
-            const shift_left: u6 = @intCast(shift);
-            const shift_right: u6 = @intCast(@as(u7, 64) - @as(u7, shift));
-            var carry: u64 = 0;
-            for (0..m) |i| {
-                const limb = a.limbs[i];
-                u_limbs[i] = (limb << shift_left) | carry;
-                carry = limb >> shift_right;
-            }
-            u_limbs[m] = carry;
-
-            // Shift b left by shift bits into v_limbs
-            carry = 0;
-            for (0..n) |i| {
-                const limb = b.limbs[i];
-                v_limbs[i] = (limb << shift_left) | carry;
-                carry = limb >> shift_right;
-            }
+            var v_tmp = try allocator.alloc(u64, n + 1);
+            defer allocator.free(v_tmp);
+            safe_math.shiftLimbsLeft(v_tmp[0 .. n + 1], b.limbs[0..n], shift_bits);
+            @memcpy(v_limbs[0..n], v_tmp[0..n]);
         } else {
-            @memcpy(u_limbs[0..m], a.limbs[0..m]);
-            u_limbs[m] = 0;
             @memcpy(v_limbs[0..n], b.limbs[0..n]);
         }
 
@@ -395,98 +385,28 @@ pub const BigInt = struct {
         const q_limbs = try allocator.alloc(u64, q_len);
         @memset(q_limbs, 0);
 
-        const v_top: u128 = @as(u128, v_limbs[n - 1]);
-
         // Main division loop
         var j_plus: usize = q_len;
         while (j_plus > 0) {
             j_plus -= 1;
             const j = j_plus;
 
-            // Trial quotient: estimate q_hat from top two limbs of u divided by top limb of v
-            const u_hi: u128 = @as(u128, u_limbs[j + n]);
-            const u_lo: u128 = @as(u128, u_limbs[j + n - 1]);
-            const dividend: u128 = (u_hi << 64) | u_lo;
+            const trial = safe_math.trialQuotient(u_limbs, v_limbs, j, n);
+            const q_hat = trial.q_hat;
 
-            var q_hat: u128 = dividend / v_top;
-            var r_hat: u128 = dividend % v_top;
-
-            // Refine q_hat: ensure q_hat * v[n-2] <= (r_hat << 64) + u[j+n-2]
-            if (q_hat >= (@as(u128, 1) << 64)) {
-                q_hat = (@as(u128, 1) << 64) - 1;
-                r_hat = dividend - q_hat * v_top;
-            }
-
-            if (n >= 2) {
-                while (r_hat < (@as(u128, 1) << 64)) {
-                    const v_next: u128 = @as(u128, v_limbs[n - 2]);
-                    const u_next: u128 = @as(u128, u_limbs[j + n - 2]);
-                    if (q_hat * v_next > (r_hat << 64) + u_next) {
-                        q_hat -= 1;
-                        r_hat += v_top;
-                    } else {
-                        break;
-                    }
-                }
-            }
-
-            // Multiply and subtract: u[j..j+n] -= q_hat * v[0..n]
-            // Work in u128 with explicit borrow tracking to avoid i128 overflow
-            var mul_carry: u64 = 0;
-            var sub_borrow: u64 = 0;
-            for (0..n) |i| {
-                // q_hat * v[i] + mul_carry
-                const prod: u128 = q_hat * @as(u128, v_limbs[i]) + @as(u128, mul_carry);
-                const prod_lo: u64 = @truncate(prod);
-                mul_carry = @truncate(prod >> 64);
-
-                // u[j+i] - prod_lo - sub_borrow
-                const u_val: u128 = @as(u128, u_limbs[j + i]);
-                const sub_val: u128 = @as(u128, prod_lo) + @as(u128, sub_borrow);
-                if (u_val >= sub_val) {
-                    u_limbs[j + i] = @truncate(u_val - sub_val);
-                    sub_borrow = 0;
-                } else {
-                    u_limbs[j + i] = @truncate(u_val + ((@as(u128, 1) << 64) - sub_val));
-                    sub_borrow = 1;
-                }
-            }
-            // Apply remaining carry and borrow to u[j+n]
-            const final_sub: u128 = @as(u128, mul_carry) + @as(u128, sub_borrow);
-            const top_negative: bool = @as(u128, u_limbs[j + n]) < final_sub;
-            u_limbs[j + n] -%= @truncate(final_sub);
+            const top_negative = safe_math.mulSubInPlace(u_limbs, v_limbs, q_hat, j, n);
 
             q_limbs[j] = @truncate(q_hat);
 
-            // If we subtracted too much, add back
             if (top_negative) {
                 q_limbs[j] -= 1;
-                var carry: u64 = 0;
-                for (0..n) |i| {
-                    const sum: u128 = @as(u128, u_limbs[j + i]) + @as(u128, v_limbs[i]) + @as(u128, carry);
-                    u_limbs[j + i] = @truncate(sum);
-                    carry = @truncate(sum >> 64);
-                }
-                u_limbs[j + n] +%= carry;
+                safe_math.addBackInPlace(u_limbs, v_limbs, j, n);
             }
         }
 
         // Remainder: un-shift u_limbs[0..n]
         const r_limbs = try allocator.alloc(u64, n);
-        if (shift > 0) {
-            const shift_right: u6 = @intCast(shift);
-            const shift_left: u6 = @intCast(@as(u7, 64) - @as(u7, shift));
-            var carry: u64 = 0;
-            var i: usize = n;
-            while (i > 0) {
-                i -= 1;
-                const limb = u_limbs[i];
-                r_limbs[i] = (limb >> shift_right) | carry;
-                carry = limb << shift_left;
-            }
-        } else {
-            @memcpy(r_limbs[0..n], u_limbs[0..n]);
-        }
+        safe_math.shiftLimbsRight(r_limbs[0..n], u_limbs[0..n], shift_bits);
 
         const q_sign: Sign = if (a.sign == b.sign) .positive else .negative;
         var q = BigInt{
