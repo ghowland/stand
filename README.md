@@ -55,7 +55,8 @@ Exit code 0 on success, 1 if any declaration fails.
 From a Lean 4 project:
 
 ```
-lean --export=output.txt MyFile.lean
+# Requires lean4export (https://github.com/leanprover/lean4export)
+lean4export MyProject > output.txt
 ```
 
 This produces the textual export format that stand reads.
@@ -128,7 +129,8 @@ Summary: 4 declarations parsed, 4 checked, 0 errors
 To generate export files from real Lean 4 source:
 
 ```
-lean --export=output.txt MyFile.lean
+# Requires lean4export (https://github.com/leanprover/lean4export)
+lean4export MyProject > output.txt
 ./build/bin/stand.exe output.txt
 ```
 

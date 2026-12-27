@@ -156,6 +156,15 @@ pub const Importer = struct {
         } else if (std.mem.eql(u8, cmd, "#EZ")) {
             try self.parseExprLet(&tokens);
             return 0;
+        } else if (std.mem.eql(u8, cmd, "#EN")) {
+            try self.parseExprNatLit(&tokens);
+            return 0;
+        } else if (std.mem.eql(u8, cmd, "#EStr")) {
+            try self.parseExprStrLit(&tokens);
+            return 0;
+        } else if (std.mem.eql(u8, cmd, "#EPROJ")) {
+            try self.parseExprProj(&tokens);
+            return 0;
         } else if (std.mem.eql(u8, cmd, "#DEF")) {
             try self.parseDef(&tokens, env);
             return 1;
@@ -311,6 +320,43 @@ pub const Importer = struct {
 
         const e = Expr.initLet(self.allocator, self.exprs.items[type_idx], self.exprs.items[val_idx], self.exprs.items[body_idx]) catch return ImportError.OutOfMemory;
         self.exprs.append(e) catch return ImportError.OutOfMemory;
+    }
+
+    fn parseExprNatLit(self: *Importer, tokens: *TokenIterator) ImportError!void {
+        const val_str = tokens.next() orelse return ImportError.UnexpectedEndOfInput;
+        const val = std.fmt.parseInt(u64, val_str, 10) catch return ImportError.InvalidFormat;
+        const e = Expr.initLit(self.allocator, val) catch return ImportError.OutOfMemory;
+        self.exprs.append(e) catch return ImportError.OutOfMemory;
+    }
+
+    fn parseExprStrLit(self: *Importer, tokens: *TokenIterator) ImportError!void {
+        // String literal: rest of line is the string value.
+        // For type-checking purposes, treat as a nat literal 0 placeholder.
+        _ = tokens;
+        const e = Expr.initLit(self.allocator, 0) catch return ImportError.OutOfMemory;
+        self.exprs.append(e) catch return ImportError.OutOfMemory;
+    }
+
+    fn parseExprProj(self: *Importer, tokens: *TokenIterator) ImportError!void {
+        // #EPROJ <typeName_idx> <field_idx> <struct_expr_idx>
+        // Projection: struct.field_idx
+        // Encode as App(Const(typeName), struct_expr) as a structural placeholder.
+        const type_name_idx = try self.parseIndex(tokens);
+        _ = try self.parseU32(tokens); // field index, stored but not used structurally
+        const struct_idx = try self.parseIndex(tokens);
+
+        if (type_name_idx >= self.names.items.len) return ImportError.IndexOutOfRange;
+        if (struct_idx >= self.exprs.items.len) return ImportError.IndexOutOfRange;
+
+        // Create a const expr for the type name, then apply to struct
+        var empty_levels: []const *Level = &.{};
+        _ = &empty_levels;
+        const levels_owned = self.allocator.alloc(*Level, 0) catch return ImportError.OutOfMemory;
+        const c = Expr.initConst(self.allocator, self.names.items[type_name_idx], levels_owned) catch return ImportError.OutOfMemory;
+        self.exprs.append(c) catch return ImportError.OutOfMemory;
+
+        const app = Expr.initApp(self.allocator, c, self.exprs.items[struct_idx]) catch return ImportError.OutOfMemory;
+        self.exprs.append(app) catch return ImportError.OutOfMemory;
     }
 
     // -- Declaration commands --
