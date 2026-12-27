@@ -87,12 +87,14 @@ pub const Environment = struct {
     // but for correctness the linear scan suffices.
     entries: std.array_list.Managed(EnvEntry),
     ctor_infos: std.array_list.Managed(ConstructorInfo),
+    rec_infos: std.array_list.Managed(inductive_mod.RecursorInfo),
     allocator: Allocator,
 
     pub fn init(allocator: Allocator) Environment {
         return Environment{
             .entries = std.array_list.Managed(EnvEntry).init(allocator),
             .ctor_infos = std.array_list.Managed(ConstructorInfo).init(allocator),
+            .rec_infos = std.array_list.Managed(inductive_mod.RecursorInfo).init(allocator),
             .allocator = allocator,
         };
     }
@@ -100,6 +102,7 @@ pub const Environment = struct {
     pub fn deinit(self: *Environment) void {
         self.entries.deinit();
         self.ctor_infos.deinit();
+        self.rec_infos.deinit();
     }
 
     pub fn addDefinition(
@@ -244,6 +247,19 @@ pub const Environment = struct {
         return self.lookupConstructorInfo(name) != null;
     }
 
+    // Register recursor info for iota reduction.
+    pub fn addRecursorInfo(self: *Environment, info: inductive_mod.RecursorInfo) EnvError!void {
+        self.rec_infos.append(info) catch return EnvError.OutOfMemory;
+    }
+
+    // Look up recursor info by name.
+    pub fn lookupRecursorInfo(self: *const Environment, name: *const Name) ?inductive_mod.RecursorInfo {
+        for (self.rec_infos.items) |info| {
+            if (Name.eql(info.name, name)) return info;
+        }
+        return null;
+    }
+
     // Look up a declaration by Name.  Returns null if not found.
     // Uses exact structural comparison for collision resolution.
     pub fn lookup(self: *const Environment, name: *const Name) ?*const Declaration {
@@ -273,6 +289,7 @@ pub const Environment = struct {
             .ctx = @ptrCast(@constCast(self)),
             .lookupDefValueFn = envLookupBridge,
             .lookupCtorInfoFn = envCtorInfoBridge,
+            .lookupRecInfoFn = envRecInfoBridge,
         };
     }
 
@@ -290,6 +307,11 @@ fn envLookupBridge(ctx: *anyopaque, name: *const Name, allocator: Allocator) red
 fn envCtorInfoBridge(ctx: *anyopaque, name: *const Name) ?ConstructorInfo {
     const env: *const Environment = @ptrCast(@alignCast(ctx));
     return env.lookupConstructorInfo(name);
+}
+
+fn envRecInfoBridge(ctx: *anyopaque, name: *const Name) ?inductive_mod.RecursorInfo {
+    const env: *const Environment = @ptrCast(@alignCast(ctx));
+    return env.lookupRecursorInfo(name);
 }
 
 fn computeHashKey(name: *const Name, allocator: Allocator) !u64 {

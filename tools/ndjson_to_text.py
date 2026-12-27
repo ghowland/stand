@@ -151,6 +151,23 @@ def main():
                 if lps:
                     line_out += f" {lps}"
                 out_lines.append(line_out)
+
+            # Emit #REC for each recursor
+            for rec in ind.get("recs", []):
+                rules = rec.get("rules", [])
+                rule_data = ""
+                for rule in rules:
+                    rule_data += f" {rule['ctor']} {rule['nfields']} {rule['rhs']}"
+                np = rec.get("numParams", 0)
+                nm = rec.get("numMotives", 1)
+                nmin = rec.get("numMinors", 0)
+                ni = rec.get("numIndices", 0)
+                k = 1 if rec.get("k", False) else 0
+                rec_lps = " ".join(str(p) for p in rec.get("levelParams", []))
+                line_out = f"#REC {rec['name']} {rec['type']} {np} {nm} {nmin} {ni} {k} {len(rules)}{rule_data}"
+                if rec_lps:
+                    line_out += f" {rec_lps}"
+                out_lines.append(line_out)
             continue
 
     with open(out_path, "w") as f:

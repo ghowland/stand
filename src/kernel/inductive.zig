@@ -29,9 +29,20 @@ pub const ConstructorDecl = struct {
 };
 
 pub const RecursorRule = struct {
-    constructor_name: *Name,
-    num_fields: u32 = 0,
-    rhs: ?*Expr = null,
+    ctor_name: *Name,
+    num_fields: u32,
+    rhs: *Expr,
+};
+
+pub const RecursorInfo = struct {
+    name: *Name,
+    type_expr: ?*Expr = null,
+    num_params: u32 = 0,
+    num_motives: u32 = 1,
+    num_minors: u32 = 0,
+    num_indices: u32 = 0,
+    is_k: bool = false,
+    rules: []RecursorRule = &.{},
 };
 
 pub const RecursorDecl = struct {

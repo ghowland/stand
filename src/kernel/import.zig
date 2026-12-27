@@ -177,6 +177,9 @@ pub const Importer = struct {
         } else if (std.mem.eql(u8, cmd, "#IND")) {
             try self.parseInductive(&tokens, env);
             return 1;
+        } else if (std.mem.eql(u8, cmd, "#REC")) {
+            try self.parseRecursor(&tokens, env);
+            return 0;
         } else if (std.mem.eql(u8, cmd, "#QUOT")) {
             try self.parseQuotient(env);
             return 4; // Adds 4 declarations
@@ -491,6 +494,63 @@ pub const Importer = struct {
             const gt = Expr.initPi(self.allocator, gb, gbd) catch return;
             env.addGeneratedAxiom(gn, gt) catch {};
         }
+    }
+
+    fn parseRecursor(self: *Importer, tokens: *TokenIterator, env: *Environment) ImportError!void {
+        // #REC <name_idx> <type_idx> <num_params> <num_motives> <num_minors> <num_indices> <is_k> <num_rules> (<ctor_name_idx> <num_fields> <rhs_expr_idx>)* <level_params>*
+        const name_idx = try self.parseIndex(tokens);
+        const type_idx = try self.parseIndex(tokens);
+        const num_params = try self.parseU32(tokens);
+        const num_motives = try self.parseU32(tokens);
+        const num_minors = try self.parseU32(tokens);
+        const num_indices = try self.parseU32(tokens);
+        const is_k_val = try self.parseU32(tokens);
+        const num_rules = try self.parseU32(tokens);
+
+        if (name_idx >= self.names.items.len) return ImportError.IndexOutOfRange;
+        if (type_idx >= self.exprs.items.len) return ImportError.IndexOutOfRange;
+
+        var rules = self.allocator.alloc(inductive_mod.RecursorRule, num_rules) catch return ImportError.OutOfMemory;
+
+        var r: u32 = 0;
+        while (r < num_rules) : (r += 1) {
+            const ctor_name_idx = try self.parseIndex(tokens);
+            const rule_num_fields = try self.parseU32(tokens);
+            const rhs_idx = try self.parseIndex(tokens);
+
+            if (ctor_name_idx >= self.names.items.len) return ImportError.IndexOutOfRange;
+            if (rhs_idx >= self.exprs.items.len) return ImportError.IndexOutOfRange;
+
+            rules[r] = inductive_mod.RecursorRule{
+                .ctor_name = self.names.items[ctor_name_idx],
+                .num_fields = rule_num_fields,
+                .rhs = self.exprs.items[rhs_idx],
+            };
+        }
+
+        // Skip remaining level params
+        while (tokens.next()) |_| {}
+
+        const rec_info = inductive_mod.RecursorInfo{
+            .name = self.names.items[name_idx],
+            .type_expr = self.exprs.items[type_idx],
+            .num_params = num_params,
+            .num_motives = num_motives,
+            .num_minors = num_minors,
+            .num_indices = num_indices,
+            .is_k = is_k_val != 0,
+            .rules = rules,
+        };
+
+        env.addRecursorInfo(rec_info) catch {};
+
+        // Also register as an axiom so it can be referenced as a constant
+        const rec_lvl1 = Level.initZero(self.allocator) catch return;
+        const rec_binder = Expr.initSort(self.allocator, rec_lvl1) catch return;
+        const rec_lvl2 = Level.initZero(self.allocator) catch return;
+        const rec_body = Expr.initSort(self.allocator, rec_lvl2) catch return;
+        const rec_ty = Expr.initPi(self.allocator, rec_binder, rec_body) catch return;
+        env.addGeneratedAxiom(self.names.items[name_idx], rec_ty) catch {};
     }
 
     fn parseQuotient(self: *Importer, env: *Environment) ImportError!void {

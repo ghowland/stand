@@ -7,6 +7,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const env_mod = @import("env.zig");
+const inductive_mod = @import("inductive.zig");
 const expr_mod = @import("expr.zig");
 const Expr = expr_mod.Expr;
 const ExprKind = expr_mod.ExprKind;
@@ -28,6 +29,7 @@ pub const EnvLookup = struct {
     ctx: *anyopaque,
     lookupDefValueFn: *const fn (ctx: *anyopaque, name: *const Name, allocator: Allocator) ReduceError!?*Expr,
     lookupCtorInfoFn: ?*const fn (ctx: *anyopaque, name: *const Name) ?env_mod.ConstructorInfo = null,
+    lookupRecInfoFn: ?*const fn (ctx: *anyopaque, name: *const Name) ?inductive_mod.RecursorInfo = null,
 
     pub fn lookupDefValue(self: EnvLookup, name: *const Name, allocator: Allocator) ReduceError!?*Expr {
         return self.lookupDefValueFn(self.ctx, name, allocator);
@@ -35,6 +37,11 @@ pub const EnvLookup = struct {
 
     pub fn lookupCtorInfo(self: EnvLookup, name: *const Name) ?env_mod.ConstructorInfo {
         if (self.lookupCtorInfoFn) |f| return f(self.ctx, name);
+        return null;
+    }
+
+    pub fn lookupRecInfo(self: EnvLookup, name: *const Name) ?inductive_mod.RecursorInfo {
+        if (self.lookupRecInfoFn) |f| return f(self.ctx, name);
         return null;
     }
 };
@@ -75,7 +82,15 @@ pub fn whnf(allocator: Allocator, e: *const Expr, env: ?EnvLookup) ReduceError!*
                     continue; // Keep reducing
                 }
 
-                // No beta redex: rebuild with whnf'd function
+                // No beta redex: check for iota reduction
+                const iota_result = try tryIotaReduction(allocator, func_whnf, current.arg.?, env);
+                if (iota_result) |reduced| {
+                    owned = reduced;
+                    current = reduced;
+                    continue;
+                }
+
+                // No reduction: rebuild with whnf'd function
                 return Expr.initApp(allocator, func_whnf, try cloneExpr(allocator, current.arg.?));
             },
             .let_ => {
@@ -144,6 +159,75 @@ pub fn whnf(allocator: Allocator, e: *const Expr, env: ?EnvLookup) ReduceError!*
             },
         }
     }
+}
+
+// Try iota reduction: recursor applied to constructor fires matching branch.
+// Returns the reduced expression if successful, null otherwise.
+fn tryIotaReduction(allocator: Allocator, func_whnf: *const Expr, last_arg: *const Expr, env: ?EnvLookup) ReduceError!?*Expr {
+    const en = env orelse return null;
+
+    // Collect the full application chain: func_whnf may be App(App(...(rec, arg1), arg2), ...)
+    // plus last_arg is the final argument.
+    var head = func_whnf;
+    var args_buf: [256]*const Expr = undefined;
+    var argc: u32 = 0;
+    args_buf[0] = last_arg;
+    argc = 1;
+    while (head.kind == .app and argc < 255) {
+        args_buf[argc] = head.arg.?;
+        argc += 1;
+        head = head.func.?;
+    }
+    // args_buf is reversed: args_buf[0] = last arg (major premise)
+    // head is the recursor constant
+
+    if (head.kind != .const_ or head.const_name == null) return null;
+
+    const rec_info = en.lookupRecInfo(head.const_name.?) orelse return null;
+
+    const total_needed = rec_info.num_params + rec_info.num_motives + rec_info.num_minors + rec_info.num_indices + 1;
+    if (argc < total_needed) return null;
+
+    // Major premise is the last applied argument = args_buf[0]
+    const major = args_buf[0];
+    const major_whnf = try whnf(allocator, major, env);
+
+    // Decompose major into constructor application
+    var ctor_head = major_whnf;
+    var ctor_args: [256]*const Expr = undefined;
+    var ctor_argc: u32 = 0;
+    while (ctor_head.kind == .app and ctor_argc < 256) {
+        ctor_args[ctor_argc] = ctor_head.arg.?;
+        ctor_argc += 1;
+        ctor_head = ctor_head.func.?;
+    }
+
+    if (ctor_head.kind != .const_ or ctor_head.const_name == null) return null;
+
+    // Find matching rule
+    for (rec_info.rules) |rule| {
+        if (Name.eql(rule.ctor_name, ctor_head.const_name.?)) {
+            // Build result: apply branch RHS to constructor fields
+            var result_expr = try cloneExpr(allocator, rule.rhs);
+
+            // Constructor fields are the last num_fields args in the ctor application.
+            // ctor_args is reversed: ctor_args[0] = last field.
+            // Apply in order: first field first.
+            if (rule.num_fields > 0 and ctor_argc >= rule.num_fields) {
+                var fi: u32 = 0;
+                while (fi < rule.num_fields) : (fi += 1) {
+                    const field_rev_idx = rule.num_fields - 1 - fi;
+                    const field = ctor_args[field_rev_idx];
+                    const field_clone = try cloneExpr(allocator, field);
+                    result_expr = Expr.initApp(allocator, result_expr, field_clone) catch return ReduceError.OutOfMemory;
+                }
+            }
+
+            return result_expr;
+        }
+    }
+
+    return null;
 }
 
 // Full normalization: recursively normalize all sub-expressions.
