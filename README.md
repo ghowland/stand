@@ -154,14 +154,14 @@ Tested against the Lean 4 `Init` module (v4.38.0-rc2), which exports 7.3 million
 
 | Lines | Declarations | Passed | Failed | Pass rate |
 |-------|-------------|--------|--------|-----------|
-| 1000 | 37 | 22 | 15 | 59% |
-| 5000 | 149 | 125 | 24 | 84% |
+| 1000 | 37 | 28 | 9 | 76% |
+| 5000 | 147 | 116 | 31 | 79% |
 
-All remaining failures are DefEqFailure. No UnknownConstant or NotAPi errors remain.
+All remaining failures are DefEqFailure. No UnknownConstant or NotAPi errors remain. Iota reduction (recursor applied to constructor) is implemented and fires correctly.
 
 | Error | Count | Cause |
 |-------|-------|-------|
-| DefEqFailure | 24 | Definitions involving recursor applications, structure constructors, or match expressions that require iota reduction to establish type equality |
+| DefEqFailure | 31 | Definitions requiring deeper reduction chains: multiple rounds of delta + iota + beta reduction, or match expressions whose scrutinee does not reduce to a constructor under the available reduction strategy |
 
 All hand-crafted test files (`test/gym.txt`, `test/gym2.txt`, `test/basic.lean`, `test/minimal.lean`) pass at 100%.
 
@@ -177,7 +177,7 @@ Two categories of failure account for all errors on real Lean exports:
 
 ### Path to full compatibility
 
-Implementing iota reduction (recursor applied to constructor fires the matching branch) would resolve the remaining DefEqFailure cases. This is the single remaining gap for full Lean Init compatibility.
+Improving the reduction strategy to handle deeper chains of delta + iota + beta reduction, and implementing full universe level substitution for polymorphic constants, would resolve the remaining DefEqFailure cases.
 
 ## The Type-Checking Rules
 
