@@ -438,11 +438,13 @@ test "VDR: remainder with child VDR" {
     const child_storage = VDR.moveToStorage(child);
 
     var children = [_]remainder_mod.VDRStorage{child_storage};
+    var base_zero = try BigInt.initZero(allocator);
     const r = try Remainder.initCompositeBigInt(
         allocator,
-        try BigInt.initZero(allocator),
+        base_zero,
         &children,
     );
+    base_zero.deinit();
 
     var v = try BigInt.init(allocator, 1);
     errdefer v.deinit();
