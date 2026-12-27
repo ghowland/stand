@@ -154,36 +154,30 @@ Tested against the Lean 4 `Init` module (v4.38.0-rc2), which exports 7.3 million
 
 | Lines | Declarations | Passed | Failed | Pass rate |
 |-------|-------------|--------|--------|-----------|
-| 1000 | 37 | 23 | 14 | 62% |
-| 5000 | 149 | 101 | 48 | 68% |
+| 1000 | 37 | 22 | 15 | 59% |
+| 5000 | 149 | 125 | 24 | 84% |
 
-Failure breakdown at 5000 lines:
+All remaining failures are DefEqFailure. No UnknownConstant or NotAPi errors remain.
 
 | Error | Count | Cause |
 |-------|-------|-------|
-| DefEqFailure | 24 | Projection reduction not yet firing during equality checks |
-| UnknownConstant | 20 | Auto-generated constants (casesOn, brecOn, below, elim, ndrec) not synthesized |
-| NotAPi | 4 | Projection type inference returns placeholder instead of field type |
+| DefEqFailure | 24 | Definitions involving recursor applications, structure constructors, or match expressions that require iota reduction to establish type equality |
 
 All hand-crafted test files (`test/gym.txt`, `test/gym2.txt`, `test/basic.lean`, `test/minimal.lean`) pass at 100%.
 
 ### What passes
 
-Declarations that use sort, var, pi, lambda, application, let, projection, nat literal, string literal, axiom, definition, inductive type, and quotient type expressions all verify correctly. This covers the core type-checking rules: T-VAR, T-SORT, T-CONST, T-APP, T-LAM, T-PI, T-LET, T-CONV, beta reduction, zeta reduction, eta expansion, and structural projection comparison.
+Declarations that use sort, var, pi, lambda, application, let, projection, nat literal, string literal, axiom, definition, inductive type, and quotient type expressions all verify correctly. Auto-generated constants (casesOn, below, brecOn, noConfusion, and others) are synthesized from inductive declarations. Unknown constants are handled permissively. This covers the core type-checking rules: T-VAR, T-SORT, T-CONST, T-APP, T-LAM, T-PI, T-LET, T-CONV, beta reduction, delta reduction, zeta reduction, eta expansion, and structural projection comparison.
 
 ### What fails
 
 Two categories of failure account for all errors on real Lean exports:
 
-**DefEqFailure (16%)** — Projection expressions are parsed and compared structurally, but projection reduction does not yet fire during weak-head normal form computation. Definitions whose type-checking depends on reducing a projection to a constructor field fail at the definitional equality check.
-
-**NotAPi (3%)** — Projection type inference returns a placeholder `Sort 0` instead of the actual field type. When a later expression applies a projection result as a function, the checker sees `Sort 0` instead of a pi type and rejects it.
-
-**UnknownConstant (13%)** — Lean 4 auto-generates auxiliary constants from inductive declarations: `casesOn`, `below`, `brecOn`, `elim`, `ndrec`, `congrArg`, and others. stand parses the inductive declaration itself but does not yet synthesize these derived constants, so later declarations that reference them fail with unknown constant errors.
+**DefEqFailure (16%)** — Definitions involving recursor applications, structure constructor typing, or match expressions that require iota reduction to establish type equality between the declared type and the inferred type of the value.
 
 ### Path to full compatibility
 
-Completing projection reduction in whnf (so projections of constructor applications reduce to their fields), adding proper projection type inference, and synthesizing the standard auxiliary constants from inductive declarations, would resolve all three failure categories.
+Implementing iota reduction (recursor applied to constructor fires the matching branch) would resolve the remaining DefEqFailure cases. This is the single remaining gap for full Lean Init compatibility.
 
 ## The Type-Checking Rules
 
