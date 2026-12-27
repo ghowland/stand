@@ -6,13 +6,13 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const bigint_mod = @import("../fraction/bigint.zig");
+const bigint_mod = @import("bigint");
 const BigInt = bigint_mod.BigInt;
 const core_mod = @import("core.zig");
 const VDR = core_mod.VDR;
 const VDRError = core_mod.VDRError;
 const arith = @import("arith.zig");
-const fraction_mod = @import("../fraction/fraction.zig");
+const fraction_mod = @import("fraction");
 const Fraction = fraction_mod.Fraction;
 
 pub const SeriesError = error{

@@ -12,7 +12,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const bigint_mod = @import("../fraction/bigint.zig");
+const bigint_mod = @import("bigint");
 const BigInt = bigint_mod.BigInt;
 const Sign = bigint_mod.Sign;
 const remainder_mod = @import("remainder.zig");

@@ -14,7 +14,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const bigint_mod = @import("../fraction/bigint.zig");
+const bigint_mod = @import("bigint");
 const BigInt = bigint_mod.BigInt;
 const Sign = bigint_mod.Sign;
 const remainder_mod = @import("remainder.zig");
@@ -436,9 +436,9 @@ test "normalize: N4 partial consolidation" {
     // Value should still be 10/7
     var f = try vdr.toFraction(allocator);
     defer f.deinit();
-    var expected = try @import("../fraction/fraction.zig").Fraction.init(allocator, 10, 7);
+    var expected = try @import("fraction").Fraction.init(allocator, 10, 7);
     defer expected.deinit();
-    try std.testing.expect(try @import("../fraction/fraction.zig").Fraction.eql(f, expected, allocator));
+    try std.testing.expect(try @import("fraction").Fraction.eql(f, expected, allocator));
 }
 
 test "normalize: N7 closed-form collapse" {

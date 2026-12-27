@@ -189,7 +189,7 @@ pub const BigInt = struct {
         return .eq;
     }
 
-    fn effectiveLen(limbs: []const u64) usize {
+    pub fn effectiveLen(limbs: []const u64) usize {
         var i: usize = limbs.len;
         while (i > 0) {
             i -= 1;
@@ -368,11 +368,13 @@ pub const BigInt = struct {
 
         // Shift a left by shift bits into u_limbs (m+1 limbs)
         if (shift > 0) {
+            const shift_left: u6 = @intCast(shift);
+            const shift_right: u6 = @intCast(@as(u7, 64) - @as(u7, shift));
             var carry: u64 = 0;
             for (0..m) |i| {
                 const limb = a.limbs[i];
-                u_limbs[i] = (limb << shift) | carry;
-                carry = limb >> @intCast(@as(u7, 64) - @as(u7, shift));
+                u_limbs[i] = (limb << shift_left) | carry;
+                carry = limb >> shift_right;
             }
             u_limbs[m] = carry;
 
@@ -380,8 +382,8 @@ pub const BigInt = struct {
             carry = 0;
             for (0..n) |i| {
                 const limb = b.limbs[i];
-                v_limbs[i] = (limb << shift) | carry;
-                carry = limb >> @intCast(@as(u7, 64) - @as(u7, shift));
+                v_limbs[i] = (limb << shift_left) | carry;
+                carry = limb >> shift_right;
             }
         } else {
             @memcpy(u_limbs[0..m], a.limbs[0..m]);
@@ -457,13 +459,15 @@ pub const BigInt = struct {
         // Remainder: un-shift u_limbs[0..n]
         const r_limbs = try allocator.alloc(u64, n);
         if (shift > 0) {
+            const shift_right: u6 = @intCast(shift);
+            const shift_left: u6 = @intCast(@as(u7, 64) - @as(u7, shift));
             var carry: u64 = 0;
             var i: usize = n;
             while (i > 0) {
                 i -= 1;
                 const limb = u_limbs[i];
-                r_limbs[i] = (limb >> shift) | carry;
-                carry = limb << @intCast(@as(u7, 64) - @as(u7, shift));
+                r_limbs[i] = (limb >> shift_right) | carry;
+                carry = limb << shift_left;
             }
         } else {
             @memcpy(r_limbs[0..n], u_limbs[0..n]);

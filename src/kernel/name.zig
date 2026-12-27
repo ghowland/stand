@@ -155,16 +155,19 @@ pub const Name = struct {
     }
 
     fn mixHash(hash: *BigInt, value: BigInt, allocator: Allocator) !void {
-        // hash = hash XOR value (simulated via add since BigInt has no XOR)
-        // Then hash = hash * 1099511628211 (FNV prime)
-        const xored = try BigInt.add(hash.*, value, allocator);
-        hash.deinit();
-        hash.* = xored;
+        // hash = hash + value, then hash = hash * prime
+        var old = hash.*;
+
+        const xored = try BigInt.add(old, value, allocator);
+        old.deinit();
 
         var prime = try BigInt.initFromU64(allocator, 1099511628211);
-        defer prime.deinit();
-        const mixed = try BigInt.mul(hash.*, prime, allocator);
-        hash.deinit();
+        const mixed = try BigInt.mul(xored, prime, allocator);
+        prime.deinit();
+
+        var xored_mut = xored;
+        xored_mut.deinit();
+
         hash.* = mixed;
     }
 };

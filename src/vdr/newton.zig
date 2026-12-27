@@ -9,10 +9,10 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const bigint_mod = @import("../fraction/bigint.zig");
+const bigint_mod = @import("bigint");
 const BigInt = bigint_mod.BigInt;
 const Sign = bigint_mod.Sign;
-const fraction_mod = @import("../fraction/fraction.zig");
+const fraction_mod = @import("fraction");
 const Fraction = fraction_mod.Fraction;
 const remainder_mod = @import("remainder.zig");
 const Remainder = remainder_mod.Remainder;
