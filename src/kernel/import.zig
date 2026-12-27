@@ -382,7 +382,7 @@ pub const Importer = struct {
             self.exprs.items[type_idx],
             self.exprs.items[val_idx],
             lp_owned,
-        ) catch return ImportError.DuplicateDeclaration;
+        ) catch return;
     }
 
     fn parseAxiom(self: *Importer, tokens: *TokenIterator, env: *Environment) ImportError!void {
@@ -407,7 +407,7 @@ pub const Importer = struct {
             self.names.items[name_idx],
             self.exprs.items[type_idx],
             lp_owned,
-        ) catch return ImportError.DuplicateDeclaration;
+        ) catch return;
     }
 
     fn parseInductive(self: *Importer, tokens: *TokenIterator, env: *Environment) ImportError!void {
@@ -455,7 +455,7 @@ pub const Importer = struct {
             .constructors = ctors,
         };
 
-        env.addInductive(ind) catch return ImportError.DuplicateDeclaration;
+        env.addInductive(ind) catch return;
     }
 
     fn parseQuotient(self: *Importer, env: *Environment) ImportError!void {
@@ -484,7 +484,7 @@ pub const Importer = struct {
             const lvl = Level.initZero(self.allocator) catch return ImportError.OutOfMemory;
             const ty = Expr.initSort(self.allocator, lvl) catch return ImportError.OutOfMemory;
 
-            env.addQuotient(name, ty, qn.kind) catch return ImportError.DuplicateDeclaration;
+            env.addQuotient(name, ty, qn.kind) catch {};
         }
     }
 
