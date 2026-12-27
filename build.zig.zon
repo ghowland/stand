@@ -1,0 +1,13 @@
+.{
+    .name = .stand,
+    .version = "0.1.0",
+    .fingerprint = 0x64b918b65f70653f,
+    .minimum_zig_version = "0.15.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "docs",
+    },
+    .dependencies = .{},
+}
