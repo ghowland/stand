@@ -21,7 +21,7 @@ const Sign = bigint_mod.Sign;
 
 // Opaque storage for one VDR child.  Sized and aligned to match VDR.
 // core.zig sets these values at comptime and provides typed access.
-pub const VDR_STORAGE_SIZE: usize = 128; // Conservative upper bound, adjusted by core.zig if needed
+pub const VDR_STORAGE_SIZE: usize = 256; // Must be >= @sizeOf(VDR)
 pub const VDR_STORAGE_ALIGN: usize = 8;
 
 pub const VDRStorage = struct {

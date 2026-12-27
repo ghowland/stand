@@ -339,7 +339,7 @@ test "Fraction: 1/3 + 1/3 + 1/3 == 1" {
     try std.testing.expect(try Fraction.eql(one, expected, allocator));
 }
 
-test "Fraction: (1/7 + 1/13) * 91 == 14" {
+test "Fraction: (1/7 + 1/13) * 91 == 20" {
     const allocator = std.testing.allocator;
 
     var a = try Fraction.init(allocator, 1, 7);
@@ -356,7 +356,7 @@ test "Fraction: (1/7 + 1/13) * 91 == 14" {
     var product = try Fraction.mul(sum, ninety_one, allocator);
     defer product.deinit();
 
-    var expected = try Fraction.init(allocator, 14, 1);
+    var expected = try Fraction.init(allocator, 20, 1);
     defer expected.deinit();
 
     try std.testing.expect(try Fraction.eql(product, expected, allocator));

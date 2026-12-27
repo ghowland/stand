@@ -20,6 +20,7 @@ pub const SeriesError = error{
     DivisionByZero,
     Overflow,
     ZeroDenominator,
+    NotAnInteger,
 };
 
 // exp(x) via Taylor series: sum_{n=0}^{depth-1} x^n / n!

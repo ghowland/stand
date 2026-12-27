@@ -168,7 +168,7 @@ pub const BigInt = struct {
     }
 
     // Compare absolute values only.
-    fn compareMagnitude(a: BigInt, b: BigInt) std.math.Order {
+    pub fn compareMagnitude(a: BigInt, b: BigInt) std.math.Order {
         // Effective lengths (ignoring leading zeros)
         const a_eff = effectiveLen(a.limbs);
         const b_eff = effectiveLen(b.limbs);
@@ -431,20 +431,35 @@ pub const BigInt = struct {
             }
 
             // Multiply and subtract: u[j..j+n] -= q_hat * v[0..n]
-            var borrow: i128 = 0;
+            // Work in u128 with explicit borrow tracking to avoid i128 overflow
+            var mul_carry: u64 = 0;
+            var sub_borrow: u64 = 0;
             for (0..n) |i| {
-                const product: u128 = q_hat * @as(u128, v_limbs[i]);
-                const diff: i128 = @as(i128, @intCast(@as(u128, u_limbs[j + i]))) - @as(i128, @intCast(product)) + borrow;
-                u_limbs[j + i] = @truncate(@as(u128, @bitCast(diff)));
-                borrow = diff >> 64;
+                // q_hat * v[i] + mul_carry
+                const prod: u128 = q_hat * @as(u128, v_limbs[i]) + @as(u128, mul_carry);
+                const prod_lo: u64 = @truncate(prod);
+                mul_carry = @truncate(prod >> 64);
+
+                // u[j+i] - prod_lo - sub_borrow
+                const u_val: u128 = @as(u128, u_limbs[j + i]);
+                const sub_val: u128 = @as(u128, prod_lo) + @as(u128, sub_borrow);
+                if (u_val >= sub_val) {
+                    u_limbs[j + i] = @truncate(u_val - sub_val);
+                    sub_borrow = 0;
+                } else {
+                    u_limbs[j + i] = @truncate(u_val + ((@as(u128, 1) << 64) - sub_val));
+                    sub_borrow = 1;
+                }
             }
-            const diff_top: i128 = @as(i128, @intCast(@as(u128, u_limbs[j + n]))) + borrow;
-            u_limbs[j + n] = @truncate(@as(u128, @bitCast(diff_top)));
+            // Apply remaining carry and borrow to u[j+n]
+            const final_sub: u128 = @as(u128, mul_carry) + @as(u128, sub_borrow);
+            const top_negative: bool = @as(u128, u_limbs[j + n]) < final_sub;
+            u_limbs[j + n] -%= @truncate(final_sub);
 
             q_limbs[j] = @truncate(q_hat);
 
             // If we subtracted too much, add back
-            if (diff_top < 0) {
+            if (top_negative) {
                 q_limbs[j] -= 1;
                 var carry: u64 = 0;
                 for (0..n) |i| {
