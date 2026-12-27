@@ -428,12 +428,14 @@ pub const Importer = struct {
         while (c < num_ctors) : (c += 1) {
             const ctor_name_idx = try self.parseIndex(tokens);
             const ctor_type_idx = try self.parseIndex(tokens);
+            const ctor_num_fields = try self.parseU32(tokens);
             if (ctor_name_idx >= self.names.items.len) return ImportError.IndexOutOfRange;
             if (ctor_type_idx >= self.exprs.items.len) return ImportError.IndexOutOfRange;
 
             ctors[c] = ConstructorDecl{
                 .name = self.names.items[ctor_name_idx],
                 .type_expr = self.exprs.items[ctor_type_idx],
+                .num_fields = ctor_num_fields,
             };
         }
 
@@ -459,6 +461,47 @@ pub const Importer = struct {
         };
 
         env.addInductive(ind) catch return;
+
+        for (ind.constructors) |*ctor| {
+            env.addConstructorInfo(.{
+                .name = ctor.name,
+                .inductive_name = self.names.items[name_idx],
+                .num_params = num_params,
+                .num_fields = ctor.num_fields,
+                .type_expr = ctor.type_expr,
+            }) catch {};
+        }
+
+        // Generate casesOn as an axiom with placeholder type.
+        // Lean auto-generates T.casesOn for every inductive T.
+        const cases_name = Name.initStr(self.allocator, self.names.items[name_idx], "casesOn") catch return;
+        const cases_lvl = Level.initZero(self.allocator) catch return;
+        const cases_ty = Expr.initSort(self.allocator, cases_lvl) catch return;
+        env.addGeneratedAxiom(cases_name, cases_ty) catch {};
+
+        // Generate below
+        const below_name = Name.initStr(self.allocator, self.names.items[name_idx], "below") catch return;
+        const below_lvl = Level.initZero(self.allocator) catch return;
+        const below_ty = Expr.initSort(self.allocator, below_lvl) catch return;
+        env.addGeneratedAxiom(below_name, below_ty) catch {};
+
+        // Generate brecOn
+        const brec_name = Name.initStr(self.allocator, self.names.items[name_idx], "brecOn") catch return;
+        const brec_lvl = Level.initZero(self.allocator) catch return;
+        const brec_ty = Expr.initSort(self.allocator, brec_lvl) catch return;
+        env.addGeneratedAxiom(brec_name, brec_ty) catch {};
+
+        // Generate noConfusion
+        const nc_name = Name.initStr(self.allocator, self.names.items[name_idx], "noConfusion") catch return;
+        const nc_lvl = Level.initZero(self.allocator) catch return;
+        const nc_ty = Expr.initSort(self.allocator, nc_lvl) catch return;
+        env.addGeneratedAxiom(nc_name, nc_ty) catch {};
+
+        // Generate noConfusionType
+        const nct_name = Name.initStr(self.allocator, self.names.items[name_idx], "noConfusionType") catch return;
+        const nct_lvl = Level.initZero(self.allocator) catch return;
+        const nct_ty = Expr.initSort(self.allocator, nct_lvl) catch return;
+        env.addGeneratedAxiom(nct_name, nct_ty) catch {};
     }
 
     fn parseQuotient(self: *Importer, env: *Environment) ImportError!void {

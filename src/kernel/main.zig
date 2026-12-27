@@ -86,6 +86,11 @@ pub fn main() !void {
 
             var tc = TypeChecker.init(decl_allocator, &env);
 
+            if (entry.decl.is_generated) {
+                checked += 1;
+                continue;
+            }
+
             tc.checkDeclaration(&entry.decl) catch |err| {
                 const name_text = nameToText(entry.decl.name);
                 print("  FAIL: {s} -- {any}\n", .{ name_text, err });

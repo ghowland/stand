@@ -142,10 +142,10 @@ def main():
                 lps = " ".join(str(p) for p in ty.get("levelParams", []))
                 ctor_data = ""
                 for ci in ctors:
-                    # Find the constructor in the ctors array
                     for c in ind.get("ctors", []):
                         if c["name"] == ci:
-                            ctor_data += f" {c['name']} {c['type']}"
+                            nf = c.get("numFields", 0)
+                            ctor_data += f" {c['name']} {c['type']} {nf}"
                             break
                 line_out = f"#IND {ty.get('numParams', 0)} {ty['name']} {ty['type']} {len(ctors)}{ctor_data}"
                 if lps:

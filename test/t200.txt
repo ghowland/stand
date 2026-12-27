@@ -1,0 +1,200 @@
+#NS 0 List
+#NS 0 u
+#UP 2
+#NS 0 α
+#US 1
+#ES 2
+#EP ( 0 0
+#NS 1 nil
+#NS 1 cons
+#EC 1 1
+#EV 0
+#EA 2 3
+#EP # 0 4
+#NS 0 head
+#NS 0 tail
+#EV 1
+#EA 2 6
+#EV 2
+#EA 2 8
+#EP ( 7 9
+#EP ( 3 10
+#EP # 0 11
+#NS 1 rec
+#NS 0 u_1
+#UP 9
+#NS 0 motive
+#NS 0 t
+#ES 3
+#EP ( 4 13
+#NS 0 nil
+#EC 4 1
+#EA 15 6
+#EA 3 16
+#NS 0 cons
+#EV 3
+#EA 2 18
+#NS 0 tail_ih
+#EA 18 3
+#EV 4
+#EC 5 1
+#EV 5
+#EA 22 23
+#EA 24 8
+#EA 25 6
+#EA 21 26
+#EP ( 20 27
+#EP ( 19 28
+#EP ( 8 29
+#EP ( 19 20
+#EP ( 30 31
+#EP ( 17 32
+#EP # 14 33
+#EP # 0 34
+#EL ( 30 6
+#EL ( 17 36
+#EL ( 14 37
+#EL ( 0 38
+#EA 2 21
+#EA 8 6
+#EA 41 3
+#EC 8 3 1
+#EA 43 23
+#EA 44 21
+#EA 45 18
+#EA 46 8
+#EA 47 3
+#EA 42 48
+#EL ( 40 49
+#EL ( 18 50
+#EL ( 30 51
+#EL ( 17 52
+#EL ( 14 53
+#EL ( 0 54
+#IND 1 1 1 2 4 5 0 5 12 2 2
+#NS 0 Array
+#NS 15 mk
+#NS 0 toList
+#EC 15 1
+#EA 56 6
+#EP ( 4 57
+#EP # 0 58
+#NS 15 rec
+#EA 56 3
+#EP ( 60 13
+#NS 0 mk
+#EC 16 1
+#EA 62 8
+#EA 63 3
+#EA 6 64
+#EP ( 7 65
+#EA 56 8
+#EA 8 3
+#EP ( 67 68
+#EP ( 66 69
+#EP # 61 70
+#EP # 0 71
+#EA 6 3
+#EL ( 9 73
+#EL ( 66 74
+#EL ( 61 75
+#EL ( 0 76
+#IND 1 15 1 1 16 59 1 2
+#NS 0 Nat
+#US 0
+#ES 4
+#NS 20 zero
+#NS 20 succ
+#EC 20
+#NS 0 n
+#EP ( 79 79
+#NS 20 rec
+#ES 1
+#EP ( 79 81
+#NS 0 zero
+#EC 21
+#EA 3 83
+#NS 0 succ
+#NS 0 n_ih
+#EC 22
+#EA 85 6
+#EA 18 86
+#EP ( 68 87
+#EP ( 79 88
+#EP ( 79 20
+#EP ( 89 90
+#EP ( 84 91
+#EP # 82 92
+#EL ( 89 6
+#EL ( 84 94
+#EL ( 82 95
+#EC 24 1
+#EA 97 18
+#EA 98 8
+#EA 99 6
+#EA 100 3
+#EA 73 101
+#EL ( 79 102
+#EL ( 89 103
+#EL ( 84 104
+#EL ( 82 105
+#IND 0 20 78 2 21 79 0 22 80 1
+#NS 0 LT
+#NS 28 mk
+#NS 0 lt
+#NS 0 a
+#NS 31 _@
+#NS 32 _internal
+#NS 33 _hyg
+#NI 34 0
+#ES 0
+#EP ( 6 107
+#EP ( 3 108
+#EC 28 1
+#EA 110 6
+#EP ( 109 111
+#EP # 0 112
+#NS 28 rec
+#EA 110 3
+#EP ( 114 13
+#EP ( 8 107
+#EP ( 6 116
+#EC 29 1
+#EA 118 8
+#EA 119 3
+#EA 6 120
+#EP ( 117 121
+#EA 110 8
+#EP ( 123 68
+#EP ( 122 124
+#EP # 115 125
+#EP # 0 126
+#EP ( 18 107
+#EP ( 8 128
+#EL ( 129 73
+#EL ( 122 130
+#EL ( 115 131
+#EL ( 0 132
+#IND 1 28 1 1 29 113 1 2
+#NS 28 lt
+#NS 0 self
+#EP ) 114 117
+#EP # 0 134
+#EPROJ 28 0 3
+#EL ) 114 136
+#EL ( 0 137
+#DEF 37 135 138 2
+#NS 20 le
+#EP ( 79 107
+#EP ( 79 139
+#NS 39 refl
+#NS 39 step
+#EC 39
+#EA 141 3
+#EA 142 3
+#EP # 79 143
+#NS 0 m
+#EA 141 6
+#EA 145 3
+#EA 141 8
+#EA 147 86

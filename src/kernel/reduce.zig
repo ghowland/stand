@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const env_mod = @import("env.zig");
 const expr_mod = @import("expr.zig");
 const Expr = expr_mod.Expr;
 const ExprKind = expr_mod.ExprKind;
@@ -26,9 +27,15 @@ pub const ReduceError = error{
 pub const EnvLookup = struct {
     ctx: *anyopaque,
     lookupDefValueFn: *const fn (ctx: *anyopaque, name: *const Name, allocator: Allocator) ReduceError!?*Expr,
+    lookupCtorInfoFn: ?*const fn (ctx: *anyopaque, name: *const Name) ?env_mod.ConstructorInfo = null,
 
     pub fn lookupDefValue(self: EnvLookup, name: *const Name, allocator: Allocator) ReduceError!?*Expr {
         return self.lookupDefValueFn(self.ctx, name, allocator);
+    }
+
+    pub fn lookupCtorInfo(self: EnvLookup, name: *const Name) ?env_mod.ConstructorInfo {
+        if (self.lookupCtorInfoFn) |f| return f(self.ctx, name);
+        return null;
     }
 };
 
@@ -79,39 +86,40 @@ pub fn whnf(allocator: Allocator, e: *const Expr, env: ?EnvLookup) ReduceError!*
                 continue;
             },
             .proj => {
-                // Projection reduction: if the struct whnf's to a constructor application,
-                // extract the field at proj_idx.
-                // Constructor args are: params first, then fields.
-                // We need to peel off App nodes to find the field.
                 const struct_whnf = try whnf(allocator, current.proj_struct.?, env);
 
-                // Collect args from nested App chain
-                var target = struct_whnf;
+                // Collect args from nested App chain (in reverse: last arg first)
+                var target_expr = struct_whnf;
                 var arg_count: u32 = 0;
                 var args_buf: [256]*const Expr = undefined;
-                while (target.kind == .app and arg_count < 256) {
-                    args_buf[arg_count] = target.arg.?;
+                while (target_expr.kind == .app and arg_count < 256) {
+                    args_buf[arg_count] = target_expr.arg.?;
                     arg_count += 1;
-                    target = target.func.?;
+                    target_expr = target_expr.func.?;
                 }
 
-                // Check if head is a constructor (const)
-                if (target.kind == .const_ and arg_count > current.proj_idx) {
-                    // Args are collected in reverse order (last arg first).
-                    // proj_idx 0 = last arg pushed = args_buf[0]
-                    // proj_idx 1 = second to last = args_buf[1]
-                    // But fields come after params in constructor application.
-                    // For now, just index from the end (fields are the last args).
-                    const field_idx = current.proj_idx;
-                    if (field_idx < arg_count) {
-                        const field = args_buf[field_idx];
-                        owned = try cloneExpr(allocator, field);
-                        current = owned.?;
-                        continue;
+                // Check if head is a constructor with known info
+                if (target_expr.kind == .const_ and target_expr.const_name != null) {
+                    if (env) |en| {
+                        if (en.lookupCtorInfo(target_expr.const_name.?)) |info| {
+                            // args_buf is reversed: args_buf[0] is the last arg.
+                            // Constructor application: ctor param0 param1 ... field0 field1 ...
+                            // Total args = num_params + num_fields.
+                            // In reversed order: args_buf[0] = last field,
+                            //   args_buf[num_fields - 1] = first field,
+                            //   args_buf[num_fields] = last param.
+                            // Field at proj_idx: args_buf[num_fields - 1 - proj_idx]
+                            if (info.num_fields > current.proj_idx and arg_count >= info.num_params + info.num_fields) {
+                                const reversed_field_idx = info.num_fields - 1 - current.proj_idx;
+                                const field = args_buf[reversed_field_idx];
+                                owned = try cloneExpr(allocator, field);
+                                current = owned.?;
+                                continue;
+                            }
+                        }
                     }
                 }
 
-                // Cannot reduce projection
                 return Expr.initProj(allocator, current.proj_type_name.?, current.proj_idx, struct_whnf);
             },
             .const_ => {

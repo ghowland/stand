@@ -25,6 +25,7 @@ pub const InductiveError = error{
 pub const ConstructorDecl = struct {
     name: *Name,
     type_expr: ?*Expr = null,
+    num_fields: u32 = 0,
 };
 
 pub const RecursorRule = struct {

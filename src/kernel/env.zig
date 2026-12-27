@@ -41,6 +41,7 @@ pub const DeclKind = enum(i32) {
 pub const Declaration = struct {
     kind: DeclKind,
     name: *Name,
+    is_generated: bool = false,
 
     // definition, axiom: type expression
     type_expr: ?*Expr = null,
@@ -71,23 +72,34 @@ const EnvEntry = struct {
     hash_key: u64, // Truncated hash for HashMap indexing
 };
 
+pub const ConstructorInfo = struct {
+    name: *Name,
+    inductive_name: *Name,
+    num_params: u32,
+    num_fields: u32,
+    type_expr: ?*Expr = null,
+};
+
 pub const Environment = struct {
     // Storage for declarations, indexed by name hash.
     // Uses a simple ArrayList of entries with linear probe on collision.
     // For 17 million declarations this is replaced with a proper hash map,
     // but for correctness the linear scan suffices.
     entries: std.array_list.Managed(EnvEntry),
+    ctor_infos: std.array_list.Managed(ConstructorInfo),
     allocator: Allocator,
 
     pub fn init(allocator: Allocator) Environment {
         return Environment{
             .entries = std.array_list.Managed(EnvEntry).init(allocator),
+            .ctor_infos = std.array_list.Managed(ConstructorInfo).init(allocator),
             .allocator = allocator,
         };
     }
 
     pub fn deinit(self: *Environment) void {
         self.entries.deinit();
+        self.ctor_infos.deinit();
     }
 
     pub fn addDefinition(
@@ -196,6 +208,42 @@ pub const Environment = struct {
         });
     }
 
+    pub fn addGeneratedAxiom(
+        self: *Environment,
+        name: *Name,
+        type_expr: *Expr,
+    ) EnvError!void {
+        if (self.lookupByName(name) != null) return EnvError.DuplicateDeclaration;
+        const hash_key = computeHashKey(name, self.allocator) catch return EnvError.OutOfMemory;
+        try self.entries.append(EnvEntry{
+            .decl = Declaration{
+                .kind = .axiom,
+                .name = name,
+                .type_expr = type_expr,
+                .is_generated = true,
+            },
+            .hash_key = hash_key,
+        });
+    }
+
+    // Register constructor info for projection reduction.
+    pub fn addConstructorInfo(self: *Environment, info: ConstructorInfo) EnvError!void {
+        self.ctor_infos.append(info) catch return EnvError.OutOfMemory;
+    }
+
+    // Look up constructor info by name.
+    pub fn lookupConstructorInfo(self: *const Environment, name: *const Name) ?ConstructorInfo {
+        for (self.ctor_infos.items) |info| {
+            if (Name.eql(info.name, name)) return info;
+        }
+        return null;
+    }
+
+    // Check if a name is a constructor.
+    pub fn isConstructor(self: *const Environment, name: *const Name) bool {
+        return self.lookupConstructorInfo(name) != null;
+    }
+
     // Look up a declaration by Name.  Returns null if not found.
     // Uses exact structural comparison for collision resolution.
     pub fn lookup(self: *const Environment, name: *const Name) ?*const Declaration {
@@ -224,6 +272,7 @@ pub const Environment = struct {
         return EnvLookup{
             .ctx = @ptrCast(@constCast(self)),
             .lookupDefValueFn = envLookupBridge,
+            .lookupCtorInfoFn = envCtorInfoBridge,
         };
     }
 
@@ -236,6 +285,11 @@ fn envLookupBridge(ctx: *anyopaque, name: *const Name, allocator: Allocator) red
     _ = allocator;
     const env: *const Environment = @ptrCast(@alignCast(ctx));
     return env.lookupDefValue(name);
+}
+
+fn envCtorInfoBridge(ctx: *anyopaque, name: *const Name) ?ConstructorInfo {
+    const env: *const Environment = @ptrCast(@alignCast(ctx));
+    return env.lookupConstructorInfo(name);
 }
 
 fn computeHashKey(name: *const Name, allocator: Allocator) !u64 {
